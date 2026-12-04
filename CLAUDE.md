@@ -529,6 +529,17 @@ Estado al crearlo: 30 objetos en el dataset, 26 declarados — los 4
 faltantes son `VS_*`, vistas legacy pre-dbt que el script ignora por
 defecto. Las 26 tablas reales están 100% cubiertas.
 
+## Reporte de coherencia app vs. réplica — `scripts/reporte_coherencia_replica.py`
+
+Complemento a demanda de los 26 tests de reconciliación: tabla por tabla,
+filas en `ranchos-7c313` vs. `alba-analytics-ganaderia`, fecha máxima de la
+columna de tiempo de negocio en cada lado, y `last_modified_time` de la
+réplica (= fecha real de la última carga EL). Distingue un desfasaje
+esperado (`PENDIENTE_PROX_CARGA`: lo que falta se capturó después de la
+carga de las 10pm) de uno real (`DESFASAJE`). Solo lee; salida por
+consola y opcionalmente `--md`/`--csv` para enviarlo. Exit 1 si hay
+`DESFASAJE`/`FALTA_EN_REPLICA`/`SOLO_EN_REPLICA`.
+
 ## Prioridades actuales
 
 Reorganizado el 2026-08-19 en Completado/Pendiente — la lista numerada
