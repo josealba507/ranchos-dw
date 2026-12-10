@@ -1,0 +1,4 @@
+salida/
+tests/
+__pycache__/
+*.pyc

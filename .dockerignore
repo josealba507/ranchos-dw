@@ -7,3 +7,4 @@ target
 dbt_packages
 logs
 .vscode
+reports/finanzas/salida
