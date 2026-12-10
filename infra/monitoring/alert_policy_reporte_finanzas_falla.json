@@ -1,0 +1,35 @@
+{
+  "displayName": "DW: el reporte de finanzas por correo fallo",
+  "documentation": {
+    "content": "El Cloud Run Job reporte-finanzas (martes, 6:00 a. m. de Panama) no termino con exito, asi que el correo de hoy no salio. Revisar:\n\n1. `gcloud run jobs executions list --job=reporte-finanzas --region=us-central1 --project=alba-analytics-ganaderia --limit=5`\n2. Los logs de esa ejecucion. Un error de autenticacion SMTP suele ser una contrasena de aplicacion revocada: crear otra y agregarla como version nueva del secreto reporte-finanzas-clave.\n\nVer reports/finanzas/README.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Ejecucion del Cloud Run Job reporte-finanzas fallo",
+      "conditionThreshold": {
+        "filter": "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"reporte-finanzas\" AND metric.type=\"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result=\"failed\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "notificationChannels": [
+    "projects/alba-analytics-ganaderia/notificationChannels/11523500869606574724"
+  ],
+  "alertStrategy": {
+    "autoClose": "86400s"
+  }
+}

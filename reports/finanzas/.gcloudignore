@@ -1,0 +1,5 @@
+# salida/ tiene vistas previas con cifras reales: nunca se sube.
+salida/
+tests/
+__pycache__/
+*.pyc

@@ -102,3 +102,38 @@ models:
 
       - name: ultima_transaccion
         description: Fecha de la transacción más reciente agrupada en esta fila.
+
+  - name: rpt_finanzas_movimientos
+    description: >
+      Un movimiento financiero vigente por fila, con su identificador. Es la
+      fuente del reporte de finanzas por correo (reports/finanzas/).
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: finanzas
+    columns:
+      - name: id_registro
+        description: Identificador del movimiento; no cambia al corregirlo.
+        tests:
+          - unique
+          - not_null
+
+      - name: fecha_transaccion
+        tests:
+          - not_null
+
+      - name: nombre_finca
+        tests:
+          - not_null
+
+      - name: tipo_transaccion
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Entrada', 'Salida', 'Inversion']
+
+      - name: monto_total
+        description: Monto sin signo; la dirección la da tipo_transaccion.
+        tests:
+          - not_null
