@@ -121,6 +121,50 @@ reporting), debe declararlo explícitamente en su nombre
 (`int_<entidad>_historico_completo`) y documentar por qué en su
 `description`.
 
+### 3.1 Transición a versionado append-only (desde 2026-12-12)
+
+Marcar la vigencia **mutando** la fila (el `UPDATE` a `'Corregido'`) es la
+causa de tres problemas distintos del DW: los huérfanos (son dos pasos y el
+segundo puede no entrar), la fila desactualizada (dos ediciones del mismo
+registro con segundos de diferencia compiten por el mismo `UPDATE`), y la
+dependencia de DML — que tiene una cuota por tabla sobre una ventana de
+tiempo y es lo que hace que toda carga masiva del proyecto operacional
+pierda filas en silencio. La Storage Write API no tiene esa cuota pero no
+admite mutar filas recién escritas, así que **dejar de mutar es el requisito
+previo para usarla**, no un complemento.
+
+El reemplazo: cada versión se agrega como fila nueva con su
+`timestamp_version`, y cuál es la vigente lo decide el modelo de staging al
+leer, con la macro `qualify_version_vigente()`.
+
+**La regla dura de arriba sigue vigente y se le suma una segunda, en este
+orden:** un modelo de `staging/` sobre una fact table ya migrada aplica
+PRIMERO `{{ qualify_version_vigente() }}` (elige la última versión de cada
+`id_registro`) y RECIÉN DESPUÉS el filtro de vigencia (descarta la ganadora
+si no es la vigente: una lápida `'Anulado'` o un `'Corregido'` sin
+sucesora). **Invertir el orden es un bug**, no una cuestión de estilo: si se
+filtra antes de elegir, la lápida de un registro borrado queda fuera del
+cálculo y resucita su versión anterior.
+
+Migración tabla por tabla, no de golpe — la macro está hecha para que
+convivan las dos convenciones: toda fila histórica tiene
+`timestamp_version` NULL, en BigQuery los NULL quedan al final de un
+`ORDER BY ... DESC`, y el desempate por `estado_registro` reproduce
+exactamente la semántica anterior. Por eso **ninguna tabla necesita backfill
+de `timestamp_version`**.
+
+Estado de la migración:
+- `tb_fact_pesaje_leche` — migrada (paso 1: columna + macro en staging).
+  Los triggers de `ranchos--app` todavía escriben con la convención vieja;
+  el paso 2 los cambia.
+- Las otras 11 tablas `tb_fact_*` — sin migrar. Siguen con la regla dura
+  original y nada más.
+
+Mientras quede UNA tabla sin migrar, no se borra la maquinaria de huérfanos
+(`tests/sin_huerfanos_versionado_fact.sql` y los scripts de reparación en
+`ranchos--app`): sigue siendo la red de esas tablas. Ver "El plan del DW" en
+el `NEXT.md` de `ranchos--app` para la secuencia completa.
+
 ## 4. Metadata Management — documentación como código
 
 Todo modelo (staging + marts + reporting; intermediate queda exento por

@@ -378,6 +378,19 @@ models:
                 to: source('ranchos', 'tb_dim_fincas')
                 field: nombre_finca
 
+      - name: timestamp_version
+        description: >
+          Momento en que se escribió ESTA versión del registro (distinto de
+          timestamp_registro, que es la fecha de captura original y se
+          preserva intacta entre correcciones). Decide cuál es la versión
+          vigente sin mutar ninguna fila — ver la macro
+          qualify_version_vigente y el paso 1 del plan del DW en NEXT.md de
+          ranchos--app. NULL en toda fila histórica (escrita antes de que
+          los triggers lo emitan): deliberado, no es un dato faltante. En
+          BigQuery los NULL quedan al final de un ORDER BY DESC, así que
+          una fila nueva con timestamp real siempre le gana a una histórica
+          y la transición no necesita backfill. Sin not_null a propósito.
+
   - name: stg_ranchos__fincas
     description: >
       Passthrough de tb_dim_fincas — entidad multi-tenant raíz del
@@ -681,3 +694,97 @@ models:
               arguments:
                 to: source('ranchos', 'tb_dim_fincas')
                 field: id_finca
+
+unit_tests:
+  # El comportamiento de qualify_version_vigente() NO se puede ejercitar con
+  # la data de producción: al 2026-12-12 ninguna fila de tb_fact_pesaje_leche
+  # tiene más de una versión (228 ids, 228 filas), así que la comprobación de
+  # equivalencia contra la convención anterior pasa de forma trivial y no
+  # prueba nada del ordenamiento. Estos tests cubren justamente eso — los 5
+  # casos con varias versiones que hoy no existen en la tabla pero van a
+  # existir apenas el paso 2 empiece a escribir append-only.
+  #
+  # finca_asociada va con valor real en cada fila a propósito: el modelo
+  # aplica filtro_finca_prueba_por_nombre(), y con NULL el predicado
+  # `not like 'TEST-%'` da NULL y la fila se descartaría sin que el test
+  # pruebe lo que dice probar.
+
+  - name: test_stg_pesaje_correccion_convencion_vieja_gana_activo
+    description: >
+      Convención anterior (marca por mutación): un id con una versión
+      'Corregido' y una 'Activo', ambas sin timestamp_version. Debe ganar la
+      'Activo'. Es el caso que garantiza que el cambio no altera el
+      histórico ya escrito.
+    model: stg_ranchos__pesaje_leche
+    given:
+      - input: source('ranchos', 'tb_fact_pesaje_leche')
+        rows:
+          - {id_registro: 'p1', estado_registro: 'Corregido', litros: 4.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: null}
+          - {id_registro: 'p1', estado_registro: 'Activo', litros: 9.5, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: null}
+    expect:
+      rows:
+        - {id_registro: 'p1', litros: 9.5}
+
+  - name: test_stg_pesaje_append_only_gana_la_mas_reciente
+    description: >
+      Dos versiones append-only del mismo registro con 5 segundos de
+      diferencia — exactamente la carrera que hoy puede dejar vigente la
+      versión anterior (limitación conocida del DW, sin solución bajo la
+      convención por mutación). Debe ganar la más reciente, de forma
+      determinista.
+    model: stg_ranchos__pesaje_leche
+    given:
+      - input: source('ranchos', 'tb_fact_pesaje_leche')
+        rows:
+          - {id_registro: 'p2', estado_registro: 'Activo', litros: 7.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: '2026-12-01 10:00:00'}
+          - {id_registro: 'p2', estado_registro: 'Activo', litros: 8.25, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: '2026-12-01 10:00:05'}
+    expect:
+      rows:
+        - {id_registro: 'p2', litros: 8.25}
+
+  - name: test_stg_pesaje_version_nueva_le_gana_a_la_historica
+    description: >
+      Transición: una fila histórica (timestamp_version NULL) y una versión
+      nueva con timestamp real. Debe ganar la nueva. Es lo que permite migrar
+      sin backfillear el histórico — depende de que en BigQuery los NULL
+      queden al final de un ORDER BY DESC.
+    model: stg_ranchos__pesaje_leche
+    given:
+      - input: source('ranchos', 'tb_fact_pesaje_leche')
+        rows:
+          - {id_registro: 'p3', estado_registro: 'Activo', litros: 3.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: null}
+          - {id_registro: 'p3', estado_registro: 'Activo', litros: 6.5, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: '2026-12-05 08:00:00'}
+    expect:
+      rows:
+        - {id_registro: 'p3', litros: 6.5}
+
+  - name: test_stg_pesaje_lapida_anulado_saca_el_registro
+    description: >
+      Registro borrado en Firestore: la última versión es una lápida
+      'Anulado'. El registro no debe aparecer. Este es el caso que obliga a
+      elegir la versión ANTES de filtrar por vigencia — al revés, la lápida
+      quedaría fuera del cálculo y resucitaría la versión anterior.
+    model: stg_ranchos__pesaje_leche
+    given:
+      - input: source('ranchos', 'tb_fact_pesaje_leche')
+        rows:
+          - {id_registro: 'p4', estado_registro: 'Activo', litros: 5.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: null}
+          - {id_registro: 'p4', estado_registro: 'Anulado', litros: 5.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: '2026-12-05 08:00:00'}
+    expect:
+      rows: []
+
+  - name: test_stg_pesaje_huerfano_queda_fuera
+    description: >
+      Huérfano: un id con SOLO una versión 'Corregido' y ninguna sucesora.
+      Debe quedar fuera, igual que con la convención anterior — el registro
+      sigue siendo invisible para los reportes y sigue siendo
+      tests/sin_huerfanos_versionado_fact.sql quien lo denuncia. Se deja
+      explícito para que un cambio futuro del orden no lo deje entrar con
+      datos viejos sin que nadie lo note.
+    model: stg_ranchos__pesaje_leche
+    given:
+      - input: source('ranchos', 'tb_fact_pesaje_leche')
+        rows:
+          - {id_registro: 'p5', estado_registro: 'Corregido', litros: 2.0, finca_asociada: 'Ganadera Alba Guerra', timestamp_version: null}
+    expect:
+      rows: []
