@@ -1,8 +1,14 @@
 -- L4 — Capa de métricas (docs/dama_governance.md sección 2 y 5).
 --
--- GRANO: una fila por insumo (dentro de una finca). Es una métrica de
--- SALDO, no una serie temporal: responde "cuánto tengo hoy", no "cómo
--- evolucionó". La evolución movimiento a movimiento vive en
+-- GRANO: una fila por insumo (dentro de una finca): (finca, id_insumo) y
+-- NADA MÁS. El nombre es un atributo, no parte de la clave: un insumo que se
+-- renombra en la app conserva su id_insumo y su ledger, y el reporte debe
+-- seguir mostrándolo como UNA fila con su saldo total. Agrupar también por
+-- nombre lo partía en dos filas con parte del saldo cada una y rompía el
+-- test unique (2026-12-16).
+--
+-- Es una métrica de SALDO, no una serie temporal: responde "cuánto tengo
+-- hoy", no "cómo evolucionó". La evolución movimiento a movimiento vive en
 -- rpt_movimientos_insumo_recientes.
 --
 -- cantidad_base YA TRAE SU SIGNO por movimiento — confirmado
@@ -29,7 +35,8 @@ with movimientos as (
         tipo_movimiento,
         cantidad_base,
         costo_total,
-        fecha_movimiento
+        fecha_movimiento,
+        timestamp_registro
 
     from {{ ref('fct_movimiento_insumo') }}
 
@@ -40,8 +47,15 @@ saldo as (
     select
         movimientos.finca_asociada,
         movimientos.id_insumo,
-        movimientos.insumo_nombre,
-        movimientos.insumo_unidad_base as unidad,
+
+        -- Nombre y unidad del movimiento MÁS RECIENTE (desempate por
+        -- timestamp_registro). Es el respaldo del nombre vigente de abajo.
+        array_agg(movimientos.insumo_nombre
+            order by movimientos.fecha_movimiento desc, movimientos.timestamp_registro desc
+            limit 1)[offset(0)] as insumo_nombre,
+        array_agg(movimientos.insumo_unidad_base
+            order by movimientos.fecha_movimiento desc, movimientos.timestamp_registro desc
+            limit 1)[offset(0)] as unidad,
 
         -- La categoría de un insumo puede cambiar (está historizada SCD2);
         -- acá interesa con cuál está clasificado en su movimiento más
@@ -59,14 +73,24 @@ saldo as (
         max(movimientos.fecha_movimiento) as ultimo_movimiento
 
     from movimientos
-    group by 1, 2, 3, 4
+    group by 1, 2
+
+),
+
+-- Nombre VIGENTE del catálogo: si el insumo se renombró y todavía no tuvo
+-- movimientos con el nombre nuevo, el del último movimiento sería el viejo.
+catalogo as (
+
+    select id_insumo, nombre
+
+    from {{ ref('stg_ranchos__catalogo_insumos') }}
 
 )
 
 select
     saldo.finca_asociada as nombre_finca,
     saldo.id_insumo,
-    saldo.insumo_nombre,
+    coalesce(catalogo.nombre, saldo.insumo_nombre) as insumo_nombre,
     saldo.categoria,
     saldo.unidad,
     saldo.existencia_actual,
@@ -83,5 +107,6 @@ select
     saldo.existencia_actual < 0 as existencia_negativa
 
 from saldo
+left join catalogo on saldo.id_insumo = catalogo.id_insumo
 
-order by saldo.finca_asociada, saldo.insumo_nombre
+order by saldo.finca_asociada, coalesce(catalogo.nombre, saldo.insumo_nombre)
