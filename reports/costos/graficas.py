@@ -4,7 +4,7 @@ incrustadas).
 
 Pedido del usuario del 1-ene-2027: "una vista del flujo diario de los litros
 entregados en una grafica y de los litros minimos requeridos, asi mismo con
-el promedio por vaca y el flujo de dinero". Tres gráficas del período del
+el promedio por vaca y el flujo de dinero". Gráficas del período del
 reporte, a partir de rpt_costo_diario (una fila por día) y de la fila del
 corte (el mínimo de la finca y el precio del litro salen de ahí, para que
 las gráficas cuadren con las cifras del correo):
@@ -14,8 +14,9 @@ las gráficas cuadren con las cifras del correo):
   - por_vaca: litros por vaca del día contra el mínimo por vaca del día
     (mínimo de la finca ÷ vacas en ordeño ese día; baja o sube cuando cambia
     el lote).
-  - dinero: acumulado del período: valor de la leche entregada (litros ×
-    precio del litro), costos y lo cobrado en liquidaciones.
+  - microbiologia: cada muestra de microbiología del período (UFC/mL) con
+    el promedio (pedido del usuario del 1-ene-2027, que también quitó la
+    gráfica de dinero acumulado).
 
 Los días sin entrega registrada quedan como hueco y sombreados, no en cero.
 """
@@ -33,7 +34,7 @@ import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as mticker  # noqa: E402
 
-LECHE, MINIMO, COBRADO, SOMBRA, TINTA, GRIS = "#e8772e", "#1f4e79", "#2f7d3a", "#eceae4", "#101828", "#667085"
+LECHE, MINIMO, SOMBRA, TINTA, GRIS = "#e8772e", "#1f4e79", "#eceae4", "#101828", "#667085"
 MESES_CORTOS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 
 
@@ -137,39 +138,37 @@ def grafica_por_vaca(dias_filas: list[dict], minimo_finca: float | None) -> Graf
     return Grafica("por_vaca", "Litros por vaca y mínimo por vaca", "Litros por vaca en ordeño cada día contra el mínimo por vaca (cambia cuando cambian las vacas del lote).", _png(fig))
 
 
-def grafica_dinero(dias_filas: list[dict], precio_litro: float | None) -> Grafica:
-    dias = [f["fecha"] for f in dias_filas]
-    valor, costo, cobrado = [], [], []
-    acum_v = acum_c = acum_k = 0.0
-    for f in dias_filas:
-        acum_v += (_num(f.get("litros_dia")) or 0.0) * (precio_litro or 0.0)
-        acum_c += _num(f.get("costo_diario")) or 0.0
-        acum_k += _num(f.get("ingreso_cobrado")) or 0.0
-        valor.append(acum_v)
-        costo.append(acum_c)
-        cobrado.append(acum_k)
+def grafica_microbiologia(muestras: list[dict]) -> Grafica | None:
+    """Barras de las muestras de microbiología del período (UFC/mL) con la
+    línea del promedio del mes. Sin muestras, ninguna."""
+    muestras = sorted((m for m in muestras if m.get("microbiologia_muestra") is not None), key=lambda m: m["fecha_muestra"])
+    if not muestras:
+        return None
+    fechas = [m["fecha_muestra"] for m in muestras]
+    ufc = [float(m["microbiologia_muestra"]) for m in muestras]
+    promedio = sum(ufc) / len(ufc)
     fig, ax = _figura()
-    sin = _sombrear_sin_entrega(ax, dias, [_num(f.get("litros_dia")) for f in dias_filas])
-    if precio_litro:
-        ax.plot(dias, valor, color=LECHE, linewidth=2.2, label="Valor de la leche entregada")
-    ax.plot(dias, costo, color=MINIMO, linewidth=2, label="Costos")
-    ax.step(dias, cobrado, where="post", color=COBRADO, linewidth=2, label="Cobrado en liquidaciones")
-    ax.set_ylim(0, max(valor + costo + cobrado + [1]) * 1.15)
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
-    _eje_fechas(ax, dias)
-    _leyenda(ax, sin)
-    return Grafica("dinero", "Dinero acumulado del período", "Valor de la leche entregada, costos y lo cobrado, sumados día a día.", _png(fig))
+    etiquetas = [f"{d.day} {MESES_CORTOS[d.month - 1]}" for d in fechas]
+    barras = ax.bar(etiquetas, ufc, color=MINIMO, width=0.55, label="Muestra (UFC/mL)")
+    for b, v in zip(barras, ufc):
+        ax.text(b.get_x() + b.get_width() / 2, v, f"{v:,.0f}", ha="center", va="bottom", fontsize=7.5, color=TINTA)
+    ax.axhline(promedio, color=LECHE, linewidth=2, linestyle="--", label=f"Promedio del mes ({promedio:,.0f})")
+    ax.set_ylim(0, max(ufc + [promedio]) * 1.25)
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_ylabel("UFC/mL", color=GRIS, fontsize=8)
+    _leyenda(ax, False)
+    return Grafica("microbiologia", "Microbiología del mes", "Resultado de cada muestra de microbiología del mes, en UFC/mL, con el promedio.", _png(fig))
 
 
-def construir(dias_filas: list[dict], fila: dict) -> list[Grafica]:
-    """Las tres gráficas del período de `fila`. Sin días, ninguna."""
-    if not dias_filas:
-        return []
-    dias_filas = sorted(dias_filas, key=lambda f: f["fecha"])
-    minimo = _num(fila.get("litros_minimos_finca"))
-    precio = _num(fila.get("precio_promedio_litro"))
-    return [
-        grafica_litros(dias_filas, minimo),
-        grafica_por_vaca(dias_filas, minimo),
-        grafica_dinero(dias_filas, precio),
-    ]
+def construir(dias_filas: list[dict], fila: dict, muestras: list[dict] | None = None) -> list[Grafica]:
+    """Las gráficas del período de `fila`: leche y litros por vaca si hay
+    días, y microbiología si hubo muestras."""
+    hechas: list[Grafica] = []
+    if dias_filas:
+        dias_filas = sorted(dias_filas, key=lambda f: f["fecha"])
+        minimo = _num(fila.get("litros_minimos_finca"))
+        hechas += [grafica_litros(dias_filas, minimo), grafica_por_vaca(dias_filas, minimo)]
+    micro = grafica_microbiologia(muestras or [])
+    if micro:
+        hechas.append(micro)
+    return hechas

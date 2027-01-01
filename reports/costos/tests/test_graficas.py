@@ -33,40 +33,58 @@ def dias():
 FILA = {"litros_minimos_finca": Decimal("416.1"), "precio_promedio_litro": Decimal("0.6713")}
 
 
-def test_tres_graficas_png_en_orden():
-    hechas = graficas.construir(dias(), FILA)
-    assert [g.cid for g in hechas] == ["litros", "por_vaca", "dinero"]
+MUESTRAS = [
+    {"fecha_muestra": date(2026, 12, 1), "microbiologia_muestra": 8000},
+    {"fecha_muestra": date(2026, 12, 9), "microbiologia_muestra": 14000},
+]
+
+
+def test_graficas_png_en_orden():
+    hechas = graficas.construir(dias(), FILA, MUESTRAS)
+    assert [g.cid for g in hechas] == ["litros", "por_vaca", "microbiologia"]
     assert all(g.png.startswith(PNG) and len(g.png) > 5000 for g in hechas)
 
 
-def test_sin_dias_no_hay_graficas():
+def test_sin_muestras_no_hay_grafica_de_microbiologia():
+    assert [g.cid for g in graficas.construir(dias(), FILA, [])] == ["litros", "por_vaca"]
+
+
+def test_sin_dias_ni_muestras_no_hay_graficas():
     assert graficas.construir([], FILA) == []
 
 
-def test_sin_precio_ni_minimo_igual_dibuja():
-    hechas = graficas.construir(dias(), {"litros_minimos_finca": None, "precio_promedio_litro": None})
-    assert len(hechas) == 3
+def test_sin_minimo_igual_dibuja():
+    assert len(graficas.construir(dias(), {"litros_minimos_finca": None})) == 2
 
 
 def test_correo_con_imagenes_incrustadas():
-    hechas = graficas.construir(dias(), FILA)
+    hechas = graficas.construir(dias(), FILA, MUESTRAS)
     html = render_html.cuerpo(
         finca="Finca A", titulo="Cierre de diciembre 2026",
         fila={"periodo_inicio": date(2026, 12, 1), "periodo_fin": date(2026, 12, 31),
               "precio_promedio_litro": Decimal("0.6713"), "cubre_costos": True},
         semanales=[], nota="", actualizado=datetime(2027, 1, 1, 3, tzinfo=timezone.utc),
         graficas=[(g.cid, g.titulo, g.descripcion) for g in hechas],
+        finanzas={"saldo_inicio": Decimal("475"), "ingresos": Decimal("18574.90"), "egresos": Decimal("13508.70")},
     )
-    assert 'src="cid:litros"' in html and 'src="cid:dinero"' in html
+    assert 'src="cid:litros"' in html and 'src="cid:microbiologia"' in html
     assert "$0.6713" in html
-    assert html.index("cid:litros") < html.index("Costo por día") < html.index("cid:dinero")
+    assert "Costo por día" not in html
+    # Mismas cifras que el tablero de la app: 475 + 18,574.90 - 13,508.70.
+    assert "$5,541.20" in html and "$18,574.90" in html and "$13,508.70" in html
+    assert html.index("cid:litros") < html.index("Finanzas del mes") < html.index("cid:microbiologia")
 
     mensaje = envio.construir(
         remitente="a@ejemplo.com", para=["b@ejemplo.com"], asunto="Prueba",
         html=html, imagenes={g.cid: g.png for g in hechas},
     )
     ids = [p["Content-ID"] for p in mensaje.walk() if p.get_content_type() == "image/png"]
-    assert ids == ["<litros>", "<por_vaca>", "<dinero>"]
+    assert ids == ["<litros>", "<por_vaca>", "<microbiologia>"]
+
+
+def test_balance_negativo_como_en_la_app():
+    html = render_html.finanzas_del_mes({"saldo_inicio": Decimal("-100"), "ingresos": Decimal("50"), "egresos": Decimal("600")})
+    assert "-$650.00" in html
 
 
 def test_correo_sin_graficas_sigue_igual():
