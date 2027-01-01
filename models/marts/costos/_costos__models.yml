@@ -113,6 +113,51 @@ models:
         tests:
           - not_null
 
+  - name: fct_costo_finca_diario
+    description: >
+      Grano — una finca por día. Serie diaria para las gráficas del reporte
+      de costos: costo del día, vacas en ordeño, leche del día (cada entrega
+      repartida en partes iguales entre los días que cubre; NULL si ninguna
+      entrega registrada cubre el día), litros por vaca y lo cobrado en
+      liquidaciones con fecha de pago ese día.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['id_finca', 'fecha']
+    columns:
+      - name: id_costo_finca_diario
+        tests:
+          - unique
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_finca')
+                field: id_finca
+
+      - name: fecha
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: fecha
+
+      - name: costo_diario
+        tests:
+          - not_null
+
+      - name: ingreso_cobrado
+        tests:
+          - not_null
+
 unit_tests:
   - name: test_fct_costo_variable_diario_formula_y_version_del_dia
     description: >
@@ -222,3 +267,39 @@ unit_tests:
     expect:
       rows:
         - {tipo_corte: 'Mensual', fecha_corte: '2027-01-01', periodo_inicio: '2026-12-01', periodo_fin: '2026-12-31', dias_con_costo: 2, costo_diario_promedio: 250, costo_acumulado: 500, vacas_ordeno_promedio: 50, vacas_ordeno_al_corte: 60, litros_producidos_diario: 450, precio_promedio_litro: 0.5, origen_precio: 'Período', liquidaciones_en_periodo: 1, litros_minimos_finca: 500, litros_minimos_por_vaca: 10, litros_meta_por_vaca: 12, litros_meta_finca: 600, cubre_costos: false, ingreso_neto_periodo: 500, margen_periodo: 0, dias_sin_entrega: 29, primer_dia_sin_entrega: '2026-12-01', entregas_completas: false}
+
+  - name: test_fct_costo_finca_diario_reparte_entregas
+    description: >
+      La entrega de 1100 L del 3-dic se reparte 550 L el 2 y 550 L el 3,
+      como en la hoja del usuario; la del 1-dic (1102 L) deja 551 L el 1.
+      El 4 ninguna entrega registrada lo cubre, así que queda en NULL y no
+      en 0. Las vacas bajan de 50 a 40 el 3, y la liquidación cobrada el 2
+      sale solo ese día.
+    model: fct_costo_finca_diario
+    given:
+      - input: ref('fct_costo_variable_diario')
+        rows:
+          - {id_finca: 'finca_a', fecha: '2026-12-01', costo_diario: 279}
+          - {id_finca: 'finca_a', fecha: '2026-12-02', costo_diario: 279}
+          - {id_finca: 'finca_a', fecha: '2026-12-03', costo_diario: 279}
+          - {id_finca: 'finca_a', fecha: '2026-12-04', costo_diario: 279}
+      - input: ref('stg_ranchos__vacas_ordeno')
+        rows:
+          - {id_finca: 'finca_a', fecha_conteo: '2026-11-20', vacas_ordeno: 50, timestamp_registro: '2026-11-20 10:00:00'}
+          - {id_finca: 'finca_a', fecha_conteo: '2026-12-03', vacas_ordeno: 40, timestamp_registro: '2026-12-03 10:00:00'}
+      - input: ref('stg_ranchos__entrega_leche')
+        rows:
+          - {finca_asociada: 'Finca A', fecha_entrega: '2026-12-01', litros: 1102}
+          - {finca_asociada: 'Finca A', fecha_entrega: '2026-12-03', litros: 1100}
+      - input: ref('dim_finca')
+        rows:
+          - {id_finca: 'finca_a', nombre_finca: 'Finca A'}
+      - input: ref('stg_ranchos__venta_leche')
+        rows:
+          - {id_finca: 'finca_a', fecha_pago: '2026-12-02', litros_entrega: 1000, valor_entrega_neta: 670}
+    expect:
+      rows:
+        - {fecha: '2026-12-01', costo_diario: 279, vacas_ordeno: 50, entregas_que_lo_cubren: 1, litros_dia: 551, litros_por_vaca: 11.02, ingreso_cobrado: 0}
+        - {fecha: '2026-12-02', costo_diario: 279, vacas_ordeno: 50, entregas_que_lo_cubren: 1, litros_dia: 550, litros_por_vaca: 11, ingreso_cobrado: 670}
+        - {fecha: '2026-12-03', costo_diario: 279, vacas_ordeno: 40, entregas_que_lo_cubren: 1, litros_dia: 550, litros_por_vaca: 13.75, ingreso_cobrado: 0}
+        - {fecha: '2026-12-04', costo_diario: 279, vacas_ordeno: 40, entregas_que_lo_cubren: 0, litros_dia: null, litros_por_vaca: null, ingreso_cobrado: 0}

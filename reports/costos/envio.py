@@ -1,6 +1,7 @@
 """Envío del reporte por SMTP de Gmail, con una contraseña de aplicación.
 
-Copia de reports/finanzas/envio.py: cada reporte es una imagen propia (un
+Copia de reports/finanzas/envio.py, más las imágenes incrustadas de las
+gráficas: cada reporte es una imagen propia (un
 fallo de uno no afecta al otro), así que no comparten módulos.
 """
 
@@ -27,7 +28,10 @@ def construir(
     asunto: str,
     html: str,
     adjunto: Path | None = None,
+    imagenes: dict[str, bytes] | None = None,
 ) -> EmailMessage:
+    """imagenes: PNG incrustados en el HTML, por su cid (el HTML los pide con
+    src="cid:<nombre>")."""
     if not para:
         raise ValueError("No hay destinatarios.")
     mensaje = EmailMessage()
@@ -36,6 +40,10 @@ def construir(
     mensaje["Subject"] = asunto
     mensaje.set_content("Este reporte se lee en un correo con formato (HTML).")
     mensaje.add_alternative(html, subtype="html")
+    if imagenes:
+        parte_html = mensaje.get_payload()[-1]
+        for cid, png in imagenes.items():
+            parte_html.add_related(png, maintype="image", subtype="png", cid=f"<{cid}>", filename=f"{cid}.png")
     if adjunto:
         mensaje.add_attachment(
             adjunto.read_bytes(),

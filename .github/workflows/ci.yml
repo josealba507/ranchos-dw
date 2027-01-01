@@ -64,8 +64,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pytest
-        run: pip install pytest
+      - name: Install pytest y matplotlib
+        run: pip install pytest matplotlib==3.11.2
 
       - name: pytest orquestacion/tests
         run: python -m pytest -q orquestacion/tests
