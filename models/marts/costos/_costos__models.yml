@@ -185,7 +185,7 @@ unit_tests:
           - {id_registro: 'l2', id_finca: 'finca_a', fecha_pago: '2026-10-20', litros_entrega: 1000, valor_entrega_neta: 100}
     expect:
       rows:
-        - {tipo_corte: 'Semanal', fecha_corte: '2026-12-07', periodo_inicio: '2026-12-01', periodo_fin: '2026-12-06', dias_con_costo: 6, costo_diario_promedio: 272, costo_acumulado: 1632, vacas_ordeno_promedio: 40, litros_entregados: 2400, litros_producidos_diario: 400, litros_ultima_entrega: 800, precio_promedio_litro: 0.68, origen_precio: 'Últimos 30 días', liquidaciones_en_periodo: 0, litros_minimos_finca: 400, litros_minimos_por_vaca: 10, litros_minimos_por_vaca_al_corte: 10, litros_meta_por_vaca: 12, litros_meta_finca: 480, cubre_costos: true, ingreso_neto_periodo: 0, margen_periodo: -1632}
+        - {tipo_corte: 'Semanal', fecha_corte: '2026-12-07', periodo_inicio: '2026-12-01', periodo_fin: '2026-12-06', dias_con_costo: 6, costo_diario_promedio: 272, costo_acumulado: 1632, vacas_ordeno_promedio: 40, litros_entregados: 2400, litros_producidos_diario: 400, litros_ultima_entrega: 800, precio_promedio_litro: 0.68, origen_precio: 'Últimos 30 días', liquidaciones_en_periodo: 0, litros_minimos_finca: 400, litros_minimos_por_vaca: 10, litros_minimos_por_vaca_al_corte: 10, litros_meta_por_vaca: 12, litros_meta_finca: 480, cubre_costos: true, ingreso_neto_periodo: 0, margen_periodo: -1632, dias_sin_entrega: 0, entregas_completas: true}
 
   - name: test_fct_indicador_costo_periodo_cierre_mensual
     description: >
@@ -193,7 +193,9 @@ unit_tests:
       rango). Dos días con costo: $200 y $300, promedio $250. Vacas: 40 el
       30 y 60 desde el 31, promedio 50 y 60 al corte. Una liquidación de
       diciembre a $0.50 neto. Debe dar 500 L mínimos, 10 L por vaca, y no
-      cubrir: 900 L entregados ÷ 2 días = 450 L por día.
+      cubrir: 900 L entregados ÷ 2 días = 450 L por día. La única entrega
+      (día 30) cubre el 29 y el 30, así que el mes queda incompleto: 29 días
+      sin entrega, desde el 1.
     model: fct_indicador_costo_periodo
     overrides:
       vars:
@@ -219,4 +221,4 @@ unit_tests:
           - {id_registro: 'l2', id_finca: 'finca_a', fecha_pago: '2027-01-01', litros_entrega: 1000, valor_entrega_neta: 900}
     expect:
       rows:
-        - {tipo_corte: 'Mensual', fecha_corte: '2027-01-01', periodo_inicio: '2026-12-01', periodo_fin: '2026-12-31', dias_con_costo: 2, costo_diario_promedio: 250, costo_acumulado: 500, vacas_ordeno_promedio: 50, vacas_ordeno_al_corte: 60, litros_producidos_diario: 450, precio_promedio_litro: 0.5, origen_precio: 'Período', liquidaciones_en_periodo: 1, litros_minimos_finca: 500, litros_minimos_por_vaca: 10, litros_meta_por_vaca: 12, litros_meta_finca: 600, cubre_costos: false, ingreso_neto_periodo: 500, margen_periodo: 0}
+        - {tipo_corte: 'Mensual', fecha_corte: '2027-01-01', periodo_inicio: '2026-12-01', periodo_fin: '2026-12-31', dias_con_costo: 2, costo_diario_promedio: 250, costo_acumulado: 500, vacas_ordeno_promedio: 50, vacas_ordeno_al_corte: 60, litros_producidos_diario: 450, precio_promedio_litro: 0.5, origen_precio: 'Período', liquidaciones_en_periodo: 1, litros_minimos_finca: 500, litros_minimos_por_vaca: 10, litros_meta_por_vaca: 12, litros_meta_finca: 600, cubre_costos: false, ingreso_neto_periodo: 500, margen_periodo: 0, dias_sin_entrega: 29, primer_dia_sin_entrega: '2026-12-01', entregas_completas: false}

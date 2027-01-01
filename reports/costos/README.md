@@ -1,0 +1,53 @@
+# Reporte de costos del ordeño por correo
+
+Resume los indicadores de `rpt_metrica_costo_operativo`: costo por día y del
+mes, leche producida por día, litros mínimos para cubrir los costos (de la
+finca y por vaca), precio neto del litro, lo cobrado y el margen, más los
+cortes de los lunes del mes.
+
+## Cuándo sale
+
+- **Día 5, 7:00 a. m. (Panamá), modo `automatico`:** el cierre del mes
+  anterior. **No sale si faltan entregas de leche del mes**
+  (`entregas_completas` de `fct_indicador_costo_periodo`: cada entrega cubre
+  su día y el anterior, porque la recolectora pasa cada 2 días). En ese caso
+  llega un aviso, solo al primer destinatario, con los días que faltan.
+  Tampoco sale si el cierre de ese mes ya se confirmó a mano desde la app.
+- **Desde la app, modo `cierre`:** Variables de Indicadores > Reportes >
+  Confirmar cierre. Sale aunque el candado diga que faltan entregas, porque
+  el usuario lo certificó. Solo para meses ya terminados.
+- **Desde la app, modo `demanda`:** cualquier mes, en el momento. Si el mes
+  no ha cerrado, muestra el avance al último lunes.
+
+Siempre usa los datos de la carga de la noche anterior: una entrega
+registrada hoy cuenta desde mañana. Si la carga no corrió, sale un aviso.
+
+## Desplegar
+
+Usa la cuenta que envía el reporte de finanzas (ver
+`reports/finanzas/README.md`). Con las vistas ya publicadas en prod:
+
+```bash
+DESTINATARIOS=a@x,b@y bash infra/reporte_costos/desplegar.sh preparar
+gcloud run jobs execute reporte-costos --region=us-central1 --project=alba-analytics-ganaderia --args="--modo=demanda,--mes=2026-12,--solo-a=TU_CORREO"
+bash infra/reporte_costos/desplegar.sh programar
+bash infra/reporte_costos/desplegar.sh permitir-app
+```
+
+`permitir-app` da a la cuenta de las Cloud Functions de `ranchos--app` el rol
+`run.developer` solo sobre este job, para que la app pueda pedir cierres y
+reportes a demanda.
+
+## Probar sin enviar
+
+```bash
+python reports/costos/generar.py --finca "NOMBRE DE LA FINCA" --modo demanda --mes 2026-12
+```
+
+Escribe `salida/correo.html` (ignorada por git: tiene cifras reales).
+
+## Pruebas
+
+```bash
+python -m pytest reports/costos/tests
+```

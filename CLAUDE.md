@@ -569,9 +569,19 @@ Pedido del usuario: pasar al DW su hoja ANALISIS_COSTOS_ORDEÑO. Las variables
   mínimos por día, 8.78 L por vaca (10.40 con las 40 de hoy). El corte del
   lunes 28-dic da 571 L por día entregados. `dbt build` no se corrió acá
   (instalar dbt necesita permiso); CI corre `dbt parse`.
-- **Orden de despliegue:** primero la app (crear la tabla, deploy, carga
+- **Candado de entregas:** `entregas_completas` / `dias_sin_entrega` en el
+  corte: cada entrega cubre su día y los `dias_cubiertos_por_entrega - 1`
+  anteriores (la recolectora pasa cada 2 días).
+- **Reporte por correo (`reports/costos/`, Cloud Run Job `reporte-costos`):**
+  el día 5 manda el cierre del mes anterior solo si las entregas están
+  completas y no se confirmó ya a mano; la app puede pedir un cierre
+  confirmado o un reporte a demanda (`tb_fact_solicitudes_reporte` →
+  `rpt_cierres_mes_confirmados`; la Cloud Function de la app ejecuta el job
+  con argumentos). Despliegue en `reports/costos/README.md`.
+- **Orden de despliegue:** primero la app (crear las tablas, deploy, carga
   inicial), después la copia nocturna a esta réplica, y recién ahí merge de
-  este PR — los sources y la reconciliación esperan las dos tablas nuevas.
+  este PR — los sources y la reconciliación esperan las tablas nuevas. El
+  job del reporte se despliega después del merge, cuando las vistas existan.
 
 ## Prioridades actuales
 

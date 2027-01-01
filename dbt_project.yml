@@ -145,3 +145,8 @@ vars:
   # Margen de ganancia: litros por vaca que se suman al mínimo para la meta
   # (la hoja suma 2 L: mínimo 8.28 -> ganancia 10.28).
   litros_margen_ganancia_por_vaca: 2
+
+  # Días de leche que cubre cada entrega a la recolectora (pasa cada 2 días).
+  # Es el candado del cierre mensual: el reporte del mes no sale solo si
+  # algún día del mes no está cubierto por una entrega registrada.
+  dias_cubiertos_por_entrega: 2

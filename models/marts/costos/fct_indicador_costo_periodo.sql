@@ -44,6 +44,12 @@
 --     comparar meses).
 --   litros_meta_por_vaca    = mínimo + litros_margen_ganancia_por_vaca
 --   cubre_costos            = leche producida por día >= litros mínimos
+-- ENTREGAS COMPLETAS (candado del cierre mensual, pedido del usuario del
+-- 1-ene-2027: el reporte del mes no sale si faltan entregas): cada entrega
+-- cubre su día y los dias_cubiertos_por_entrega - 1 días anteriores (la
+-- recolectora pasa cada 2 días). Un día del período queda "sin entrega" si
+-- ninguna entrega registrada lo cubre; la del día 1 del mes siguiente
+-- cuenta para el último día. entregas_completas = ningún día sin entrega.
 -- ingreso_neto_periodo es lo cobrado en liquidaciones con fecha de pago en
 -- el período (el comprador paga con atraso), y margen_periodo = ingreso
 -- cobrado - costo acumulado. safe_divide en todo: sin vacas o sin precio el
@@ -235,6 +241,49 @@ resumen_ventas as (
 
 ),
 
+dias_del_periodo as (
+
+    select
+        resumen_dias.id_finca,
+        resumen_dias.tipo_corte,
+        resumen_dias.fecha_corte,
+        dia
+    from resumen_dias
+    cross join unnest(generate_date_array(resumen_dias.periodo_inicio, resumen_dias.periodo_fin)) as dia
+
+),
+
+cobertura_dia as (
+
+    select
+        dias_del_periodo.id_finca,
+        dias_del_periodo.tipo_corte,
+        dias_del_periodo.fecha_corte,
+        dias_del_periodo.dia,
+        count(entregas.fecha_entrega) as entregas_que_lo_cubren
+    from dias_del_periodo
+    left join entregas
+        on
+            dias_del_periodo.id_finca = entregas.id_finca
+            and entregas.fecha_entrega >= dias_del_periodo.dia
+            and entregas.fecha_entrega < date_add(dias_del_periodo.dia, interval {{ var('dias_cubiertos_por_entrega') }} day)
+    group by 1, 2, 3, 4
+
+),
+
+cobertura as (
+
+    select
+        id_finca,
+        tipo_corte,
+        fecha_corte,
+        countif(entregas_que_lo_cubren = 0) as dias_sin_entrega,
+        min(if(entregas_que_lo_cubren = 0, dia, null)) as primer_dia_sin_entrega
+    from cobertura_dia
+    group by 1, 2, 3
+
+),
+
 entradas as (
 
     select
@@ -250,11 +299,15 @@ entradas as (
             when resumen_ventas.precio_ventana is not null then 'Últimos {{ var("dias_ventana_precio_leche") }} días'
         end as origen_precio,
         resumen_ventas.liquidaciones_en_periodo,
-        resumen_ventas.ingreso_neto_periodo
+        resumen_ventas.ingreso_neto_periodo,
+        cobertura.dias_sin_entrega,
+        cobertura.primer_dia_sin_entrega
     from resumen_dias
     inner join resumen_entregas
         using (id_finca, tipo_corte, fecha_corte)
     inner join resumen_ventas
+        using (id_finca, tipo_corte, fecha_corte)
+    inner join cobertura
         using (id_finca, tipo_corte, fecha_corte)
 
 ),
@@ -303,6 +356,9 @@ select
     litros_producidos_diario,
     litros_ultima_entrega,
     fecha_ultima_entrega,
+    dias_sin_entrega,
+    primer_dia_sin_entrega,
+    dias_sin_entrega = 0 as entregas_completas,
     precio_promedio_litro,
     origen_precio,
     liquidaciones_en_periodo,

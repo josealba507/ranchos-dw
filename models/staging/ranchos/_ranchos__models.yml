@@ -825,6 +825,40 @@ models:
                 to: source('ranchos', 'tb_dim_fincas')
                 field: id_finca
 
+  - name: stg_ranchos__solicitudes_reporte
+    description: >
+      Passthrough de tb_fact_solicitudes_reporte. Grano — una solicitud de
+      reporte de costos hecha desde la app ('Cierre' o 'A demanda') para un mes.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    columns:
+      - name: id_registro
+        tests:
+          - unique
+          - not_null
+
+      - name: tipo
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Cierre', 'A demanda']
+
+      - name: mes
+        description: Día 1 del mes del reporte.
+        tests:
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('ranchos', 'tb_dim_fincas')
+                field: id_finca
+
 unit_tests:
   # El comportamiento de qualify_version_vigente() NO se puede ejercitar con
   # la data de producción: al 2026-12-12 ninguna fila de tb_fact_pesaje_leche

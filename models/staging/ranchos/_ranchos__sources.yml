@@ -645,6 +645,20 @@ sources:
                 tags: ['elementary']
                 severity: warn
 
+      # Solicitudes de reporte de costos desde la app (tile Variables de
+      # Indicadores > Reportes): 'Cierre' = el usuario confirmó que el mes se
+      # puede cerrar; 'A demanda' = reporte pedido en el momento. Ledger
+      # append-only. El job reporte-costos la lee (vía L4) para no mandar dos
+      # veces el cierre de un mes que ya se confirmó a mano. Sin freshness:
+      # se usa una o dos veces al mes.
+      - name: tb_fact_solicitudes_reporte
+        config:
+          freshness: null
+        tests:
+          - reconciliacion_conteo_raw_vs_operacional:
+              arguments:
+                tabla_operacional: source('ranchos_operacional', 'tb_fact_solicitudes_reporte')
+
       # --- Insumos (inventario, catálogos, movimientos, consumo) ---
       - name: tb_dim_catalogo_insumos
         config:
@@ -834,4 +848,5 @@ sources:
       - name: tb_fact_entrega_leche
       - name: tb_fact_vacas_ordeno
       - name: tb_fact_variables_indicadores
+      - name: tb_fact_solicitudes_reporte
       - name: tb_fact_logs_actividad

@@ -1,0 +1,157 @@
+"""Genera el reporte de costos del ordeño y, con --enviar, lo manda.
+
+    python reports/costos/generar.py --finca "<nombre de la finca>" --mes 2026-12
+
+Modos (ver calculos.py): `automatico` (el día 5, el mes anterior, con el
+candado de entregas), `cierre` (confirmado a mano desde la app) y `demanda`
+(en el momento, cualquier mes). Sin --mes se toma el mes anterior a hoy.
+
+Lee rpt_metrica_costo_operativo y rpt_cierres_mes_confirmados. Para enviar se
+leen REPORTE_REMITENTE, REPORTE_DESTINATARIOS (separados por comas; el primero
+recibe también los avisos) y REPORTE_CLAVE.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from google.cloud import bigquery
+
+import envio
+import render_html
+from calculos import MODOS, PANAMA, datos_al_dia, decidir, mes_anterior, nombre_mes, parse_mes
+
+PROYECTO = "alba-analytics-ganaderia"
+VISTA = f"{PROYECTO}.rpt_ranchos.rpt_metrica_costo_operativo"
+CIERRES = f"{PROYECTO}.rpt_ranchos.rpt_cierres_mes_confirmados"
+
+
+def leer_cortes(cliente: bigquery.Client, finca: str, mes: date) -> list[dict]:
+    consulta = f"""
+        select * from `{VISTA}`
+        where nombre_finca = @finca and periodo_inicio = @mes
+    """
+    parametros = [
+        bigquery.ScalarQueryParameter("finca", "STRING", finca),
+        bigquery.ScalarQueryParameter("mes", "DATE", mes),
+    ]
+    filas = cliente.query(consulta, job_config=bigquery.QueryJobConfig(query_parameters=parametros)).result()
+    return [dict(f.items()) for f in filas]
+
+
+def cierre_confirmado(cliente: bigquery.Client, finca: str, mes: date) -> bool:
+    consulta = f"select count(*) as n from `{CIERRES}` where nombre_finca = @finca and mes = @mes"
+    parametros = [
+        bigquery.ScalarQueryParameter("finca", "STRING", finca),
+        bigquery.ScalarQueryParameter("mes", "DATE", mes),
+    ]
+    fila = next(iter(cliente.query(consulta, job_config=bigquery.QueryJobConfig(query_parameters=parametros)).result()))
+    return fila.n > 0
+
+
+def ultima_actualizacion(cliente: bigquery.Client) -> datetime:
+    """Cuándo reconstruyó dbt la tabla de indicadores por última vez."""
+    return cliente.get_table(f"{PROYECTO}.marts_ranchos.fct_indicador_costo_periodo").modified
+
+
+def mandar(*, para: list[str], asunto: str, html: str) -> None:
+    remitente = os.environ["REPORTE_REMITENTE"]
+    mensaje = envio.construir(remitente=remitente, para=para, asunto=asunto, html=html)
+    envio.enviar(mensaje, remitente=remitente, clave=os.environ["REPORTE_CLAVE"])
+    print(f"Enviado a {len(para)} destinatario(s).")
+
+
+def main() -> None:
+    args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    args.add_argument("--finca", default=os.environ.get("REPORTE_FINCA"))
+    args.add_argument("--mes", help="AAAA-MM; por defecto, el mes anterior a hoy (Panamá)")
+    args.add_argument("--modo", choices=MODOS, default="automatico")
+    args.add_argument("--solicitante", default="", help="Quién lo pidió desde la app (solo para el pie)")
+    args.add_argument("--salida", default=str(Path(__file__).parent / "salida"))
+    args.add_argument("--enviar", action="store_true", help="Mandar el correo")
+    args.add_argument("--solo-a", help="Prueba: enviar únicamente a esta dirección")
+    opciones = args.parse_args()
+    if not opciones.finca:
+        args.error("falta --finca (o la variable REPORTE_FINCA)")
+    if opciones.solo_a and not opciones.enviar:
+        args.error("--solo-a requiere --enviar")
+
+    hoy = datetime.now(PANAMA).date()
+    try:
+        mes = parse_mes(opciones.mes) if opciones.mes else mes_anterior(hoy)
+    except ValueError as error:
+        args.error(str(error))
+
+    para: list[str] = []
+    prefijo = ""
+    if opciones.enviar:
+        faltan = [v for v in ("REPORTE_REMITENTE", "REPORTE_CLAVE") if not os.environ.get(v)]
+        if faltan:
+            args.error(f"faltan variables: {', '.join(faltan)}")
+        para = envio.destinatarios(opciones.solo_a or os.environ.get("REPORTE_DESTINATARIOS", ""))
+        if not para:
+            args.error("falta REPORTE_DESTINATARIOS o --solo-a")
+        prefijo = "[PRUEBA] " if opciones.solo_a else ""
+
+    salida = Path(opciones.salida)
+    salida.mkdir(parents=True, exist_ok=True)
+    cliente = bigquery.Client(project=PROYECTO, location="US")
+
+    actualizado = ultima_actualizacion(cliente)
+    if not datos_al_dia(actualizado, datetime.now(timezone.utc)):
+        aviso = render_html.aviso_datos_atrasados(finca=opciones.finca, actualizado=actualizado)
+        (salida / "correo.html").write_text(aviso, encoding="utf-8")
+        print("Datos atrasados: se generó el aviso, sin cifras.")
+        if opciones.enviar:
+            mandar(para=para[:1], asunto=f"{prefijo}Costos del ordeño sin actualizar · {opciones.finca}", html=aviso)
+        return
+
+    cortes = leer_cortes(cliente, opciones.finca, mes)
+    mensual = next((c for c in cortes if c["tipo_corte"] == "Mensual"), None)
+    semanales = [c for c in cortes if c["tipo_corte"] == "Semanal"]
+    ya_confirmado = opciones.modo == "automatico" and cierre_confirmado(cliente, opciones.finca, mes)
+    decision = decidir(modo=opciones.modo, mes=mes, mensual=mensual, semanales=semanales, ya_confirmado=ya_confirmado)
+    print(f"Modo {opciones.modo}, mes {mes:%Y-%m}: {decision.accion}. {decision.motivo}")
+
+    if decision.accion == "omitir":
+        return
+    if decision.accion == "error":
+        if opciones.modo == "automatico":
+            raise SystemExit(decision.motivo)  # la corrida programada falla y avisa la alarma
+        # Pedido desde la app: quien lo pidió no ve el job, así que el motivo
+        # le llega por correo en vez de quedar solo en los logs.
+        aviso = render_html.aviso_no_generado(finca=opciones.finca, mes=mes, motivo=decision.motivo)
+        (salida / "correo.html").write_text(aviso, encoding="utf-8")
+        if opciones.enviar:
+            mandar(para=para[:1], asunto=f"{prefijo}Reporte de {nombre_mes(mes)} no generado · {opciones.finca}", html=aviso)
+        return
+    if decision.accion == "aviso_incompleto":
+        aviso = render_html.aviso_incompleto(finca=opciones.finca, mes=mes, fila=decision.fila)
+        (salida / "correo.html").write_text(aviso, encoding="utf-8")
+        if opciones.enviar:
+            mandar(para=para[:1], asunto=f"{prefijo}Cierre de {nombre_mes(mes)} pendiente · {opciones.finca}", html=aviso)
+        return
+
+    nota = decision.motivo
+    if opciones.solicitante:
+        nota = f"{nota} Pedido por {opciones.solicitante}.".strip()
+    html = render_html.cuerpo(
+        finca=opciones.finca,
+        titulo=decision.titulo,
+        fila=decision.fila,
+        semanales=semanales,
+        nota=nota,
+        actualizado=actualizado,
+    )
+    (salida / "correo.html").write_text(html, encoding="utf-8")
+    if opciones.enviar:
+        mandar(para=para, asunto=f"{prefijo}{decision.titulo} · {opciones.finca}", html=html)
+        return
+    print(f"Generado en {salida}")
+
+
+if __name__ == "__main__":
+    main()

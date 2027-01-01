@@ -69,3 +69,8 @@ jobs:
 
       - name: pytest orquestacion/tests
         run: python -m pytest -q orquestacion/tests
+
+      # Decisiones del reporte de costos (reports/costos/calculos.py y el
+      # HTML): funciones puras, sin BigQuery ni correo.
+      - name: pytest reports/costos/tests
+        run: python -m pytest -q reports/costos/tests
