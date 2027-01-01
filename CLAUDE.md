@@ -538,6 +538,51 @@ Estado al crearlo: 30 objetos en el dataset, 26 declarados — los 4
 faltantes son `VS_*`, vistas legacy pre-dbt que el script ignora por
 defecto. Las 26 tablas reales están 100% cubiertas.
 
+## Indicadores de costo del ordeño (dominio `costos`, 2027-01-01, PR pendiente)
+Pedido del usuario: pasar al DW su hoja ANALISIS_COSTOS_ORDEÑO. Las variables
+(precio, presentación, uso mensual, desde cuándo rige) se capturan en
+`ranchos--app` (tile Variables de Indicadores, tabla append-only
+`tb_fact_variables_indicadores`) y TODO el cálculo vive acá:
+
+- `fct_costo_variable_diario` (L3, finca × día × variable): base técnica,
+  no un indicador. La versión que regía cada día y su costo diario =
+  precio × uso_mensual ÷ `dias_por_mes_costos`, ÷ presentación solo si
+  `unidad_uso = 'unidad'`.
+- `fct_indicador_costo_periodo` (L3, finca × corte). **Los indicadores NO
+  son diarios (decisión del usuario, 1-ene-2027):** corte 'Semanal' cada
+  lunes (cómo va el mes, del día 1 al domingo anterior) y 'Mensual' (mes
+  anterior completo). Costo diario promedio y acumulado, vacas en ordeño
+  promedio y al corte, leche por día = litros entregados ÷ días (la
+  recolectora pasa cada 2 días, una entrega son dos días de leche), precio
+  neto ponderado de las liquidaciones del período (si no hay, los últimos
+  `dias_ventana_precio_leche` días), litros mínimos de la finca y por vaca
+  (promedio y al corte), meta, ingreso cobrado y margen del período. Se
+  reconstruye completa en cada corrida.
+- `rpt_metrica_costo_operativo` (L4): lo mismo con finca, mes y redondeo.
+- Sources nuevos: `tb_fact_entrega_leche` (OJO: su `id_finca` es el id real
+  de Firestore, no el slug — se une por `finca_asociada`),
+  `tb_fact_vacas_ordeno` y `tb_fact_variables_indicadores`.
+- Validado contra producción el 1-ene-2027 con la misma lógica en una
+  consulta de solo lectura (los 27 rubros como CTE; Pastillas de Cloro 1 al
+  mes y CMT cada 2 meses, como confirmó el usuario): diciembre $279.34/día,
+  $8,659.43 en el mes, 47.4 vacas en promedio, $0.6713 neto → 416.1 L
+  mínimos por día, 8.78 L por vaca (10.40 con las 40 de hoy). El corte del
+  lunes 28-dic da 571 L por día entregados. `dbt build` no se corrió acá
+  (instalar dbt necesita permiso); CI corre `dbt parse`.
+- **Candado de entregas:** `entregas_completas` / `dias_sin_entrega` en el
+  corte: cada entrega cubre su día y los `dias_cubiertos_por_entrega - 1`
+  anteriores (la recolectora pasa cada 2 días).
+- **Reporte por correo (`reports/costos/`, Cloud Run Job `reporte-costos`):**
+  el día 5 manda el cierre del mes anterior solo si las entregas están
+  completas y no se confirmó ya a mano; la app puede pedir un cierre
+  confirmado o un reporte a demanda (`tb_fact_solicitudes_reporte` →
+  `rpt_cierres_mes_confirmados`; la Cloud Function de la app ejecuta el job
+  con argumentos). Despliegue en `reports/costos/README.md`.
+- **Orden de despliegue:** primero la app (crear las tablas, deploy, carga
+  inicial), después la copia nocturna a esta réplica, y recién ahí merge de
+  este PR — los sources y la reconciliación esperan las tablas nuevas. El
+  job del reporte se despliega después del merge, cuando las vistas existan.
+
 ## Prioridades actuales
 
 Reorganizado el 2026-08-19 en Completado/Pendiente — la lista numerada

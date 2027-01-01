@@ -29,3 +29,4 @@ Thumbs.db
 # Vistas previas del reporte de finanzas: contienen cifras reales y este
 # repo es público.
 reports/finanzas/salida/
+reports/costos/salida/

@@ -569,6 +569,96 @@ sources:
                 tags: ['elementary']
                 severity: warn
 
+      # --- Entrega diaria y vacas en ordeño (insumos de los indicadores de
+      # costo del ordeño, models/marts/costos/) ---
+      # Entrega de Leche: grano diario a nivel finca. OJO: su id_finca es el
+      # id REAL del documento de la finca en Firestore (ej.
+      # finca_1782277406731), no el slug que usan las demás facts
+      # (ganadera_alba_guerra) — por eso los modelos la unen a dim_finca por
+      # finca_asociada. Ver CLAUDE.md de ranchos--app, "Módulo Entrega de Leche".
+      - name: tb_fact_entrega_leche
+        config:
+          loaded_at_field: timestamp_registro
+          freshness:
+            warn_after: {count: 5, period: day}
+            error_after: {count: 14, period: day}
+        tests:
+          - reconciliacion_conteo_raw_vs_operacional:
+              arguments:
+                tabla_operacional: source('ranchos_operacional', 'tb_fact_entrega_leche')
+          - elementary.volume_anomalies:
+              arguments:
+                timestamp_column: timestamp_registro
+              config:
+                tags: ['elementary']
+                severity: warn
+          - elementary.freshness_anomalies:
+              arguments:
+                timestamp_column: timestamp_registro
+              config:
+                tags: ['elementary']
+                severity: warn
+          - elementary.all_columns_anomalies:
+              arguments:
+                timestamp_column: timestamp_registro
+              config:
+                tags: ['elementary']
+                severity: warn
+
+      # Conteo de vacas en ordeño: un registro cada vez que cambia el lote
+      # (semanas entre uno y otro), así que sus umbrales de freshness son más
+      # largos que los de una fact de captura diaria.
+      - name: tb_fact_vacas_ordeno
+        config:
+          loaded_at_field: timestamp_registro
+          freshness:
+            warn_after: {count: 30, period: day}
+            error_after: {count: 90, period: day}
+        tests:
+          - reconciliacion_conteo_raw_vs_operacional:
+              arguments:
+                tabla_operacional: source('ranchos_operacional', 'tb_fact_vacas_ordeno')
+          - elementary.volume_anomalies:
+              arguments:
+                timestamp_column: timestamp_registro
+              config:
+                tags: ['elementary']
+                severity: warn
+
+      # Variables de Indicadores (precio, presentación y uso mensual de cada
+      # rubro de costo del ordeño). Ledger append-only: cada cambio es una fila
+      # nueva con su vigente_desde, nunca se corrige ni se anula (el estado de
+      # negocio de la variable va en `estado`, no en estado_registro). Sin
+      # freshness: se cambia cuando cambia un precio, puede pasar meses quieta
+      # y eso no es una falla del sync.
+      - name: tb_fact_variables_indicadores
+        config:
+          freshness: null
+        tests:
+          - reconciliacion_conteo_raw_vs_operacional:
+              arguments:
+                tabla_operacional: source('ranchos_operacional', 'tb_fact_variables_indicadores')
+          - elementary.volume_anomalies:
+              arguments:
+                timestamp_column: timestamp_registro
+              config:
+                tags: ['elementary']
+                severity: warn
+
+      # Solicitudes de reporte de costos desde la app (tile Variables de
+      # Indicadores > Reportes): 'Cierre' = el usuario confirmó que el mes se
+      # puede cerrar; 'A demanda' = reporte pedido en el momento. Ledger
+      # append-only. El job reporte-costos la lee (vía L4) para no mandar dos
+      # veces el cierre de un mes que ya se confirmó a mano. Sin freshness:
+      # se usa una o dos veces al mes.
+      - name: tb_fact_solicitudes_reporte
+        config:
+          freshness: null
+        tests:
+          - reconciliacion_conteo_raw_vs_operacional:
+              arguments:
+                tabla_operacional: source('ranchos_operacional', 'tb_fact_solicitudes_reporte')
+
       # --- Insumos (inventario, catálogos, movimientos, consumo) ---
       - name: tb_dim_catalogo_insumos
         config:
@@ -755,4 +845,8 @@ sources:
       - name: tb_dim_catalogo_unidades_insumos
       - name: tb_fact_movimientos_insumos
       - name: tb_fact_periodos_consumo_insumos
+      - name: tb_fact_entrega_leche
+      - name: tb_fact_vacas_ordeno
+      - name: tb_fact_variables_indicadores
+      - name: tb_fact_solicitudes_reporte
       - name: tb_fact_logs_actividad

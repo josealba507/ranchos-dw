@@ -64,6 +64,8 @@ models:
         +tags: ['veterinaria']
       insumos:
         +tags: ['insumos']
+      costos:
+        +tags: ['costos']
     reporting:
       +materialized: view
       +schema: rpt_ranchos
@@ -77,6 +79,8 @@ models:
         +tags: ['veterinaria', 'reporting']
       insumos:
         +tags: ['insumos', 'reporting']
+      costos:
+        +tags: ['costos', 'reporting']
 
   # Elementary (detección de anomalías, ver docs/fase5_anomalias_elementary.md)
   # escribe en el mismo dataset reservado para metadata desde la Fase 2
@@ -123,3 +127,26 @@ vars:
   # rpt_metrica_estado_reproductivo.sql); queda declarada para cuando las
   # edades reales estén cargadas.
   meses_edad_reproductiva: 15
+
+  # --- Indicadores de costo del ordeño (models/marts/costos/) ---
+  # Vienen de la hoja ANALISIS_COSTOS_ORDEÑO del usuario. Son decisiones de
+  # negocio, igual que los umbrales reproductivos: se cambian aquí sin tocar
+  # SQL y, como fct_indicador_costo_periodo se reconstruye en cada corrida,
+  # el histórico completo se recalcula con el valor nuevo.
+
+  # Días por mes para pasar el uso mensual a costo diario (la hoja usa 30).
+  dias_por_mes_costos: 30
+
+  # Ventana del precio promedio del litro: liquidaciones de los últimos N
+  # días, incluido el día ("el precio promedio del litro vendido en el
+  # último mes", palabras del usuario).
+  dias_ventana_precio_leche: 30
+
+  # Margen de ganancia: litros por vaca que se suman al mínimo para la meta
+  # (la hoja suma 2 L: mínimo 8.28 -> ganancia 10.28).
+  litros_margen_ganancia_por_vaca: 2
+
+  # Días de leche que cubre cada entrega a la recolectora (pasa cada 2 días).
+  # Es el candado del cierre mensual: el reporte del mes no sale solo si
+  # algún día del mes no está cubierto por una entrega registrada.
+  dias_cubiertos_por_entrega: 2

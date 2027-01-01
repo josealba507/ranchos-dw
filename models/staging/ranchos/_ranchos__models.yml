@@ -695,6 +695,170 @@ models:
                 to: source('ranchos', 'tb_dim_fincas')
                 field: id_finca
 
+  - name: stg_ranchos__vacas_ordeno
+    description: >
+      Passthrough de tb_fact_vacas_ordeno. Grano — un conteo de vacas en
+      ordeño por finca y fecha; se carga cuando cambia el lote, no a diario.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    columns:
+      - name: id_registro
+        tests:
+          - unique
+          - not_null
+
+      - name: fecha_conteo
+        tests:
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('ranchos', 'tb_dim_fincas')
+                field: id_finca
+
+      - name: vacas_ordeno
+        tests:
+          - not_null
+
+  - name: stg_ranchos__entrega_leche
+    description: >
+      Passthrough de tb_fact_entrega_leche. Grano — los litros entregados a
+      la recolectora en un día. id_finca se renombra a id_finca_documento
+      porque es el id real del documento de Firestore, no el slug de
+      dim_finca; se une por finca_asociada.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    columns:
+      - name: id_registro
+        tests:
+          - unique
+          - not_null
+
+      - name: fecha_entrega
+        tests:
+          - not_null
+
+      - name: finca_asociada
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('ranchos', 'tb_dim_fincas')
+                field: nombre_finca
+
+      - name: litros
+        tests:
+          - not_null
+
+  - name: stg_ranchos__variables_indicadores
+    description: >
+      Passthrough de tb_fact_variables_indicadores. Grano — una versión de
+      una variable de costo del ordeño (todas las versiones; la vigente de
+      cada día la elige fct_costo_variable_diario).
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    columns:
+      - name: id_registro
+        tests:
+          - unique
+          - not_null
+
+      - name: id_variable
+        tests:
+          - not_null
+
+      - name: categoria
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Insumos', 'Mano de Obra', 'Administración', 'Terneros', 'Vacas']
+
+      - name: unidad_uso
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['presentacion', 'unidad']
+
+      - name: estado
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Activo', 'Inactivo']
+
+      - name: precio
+        tests:
+          - not_null
+
+      - name: presentacion
+        description: Siempre > 0 (firestore.rules lo exige); divide solo si unidad_uso = 'unidad'.
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+
+      - name: uso_mensual
+        tests:
+          - not_null
+
+      - name: vigente_desde
+        tests:
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('ranchos', 'tb_dim_fincas')
+                field: id_finca
+
+  - name: stg_ranchos__solicitudes_reporte
+    description: >
+      Passthrough de tb_fact_solicitudes_reporte. Grano — una solicitud de
+      reporte de costos hecha desde la app ('Cierre' o 'A demanda') para un mes.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    columns:
+      - name: id_registro
+        tests:
+          - unique
+          - not_null
+
+      - name: tipo
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Cierre', 'A demanda']
+
+      - name: mes
+        description: Día 1 del mes del reporte.
+        tests:
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('ranchos', 'tb_dim_fincas')
+                field: id_finca
+
 unit_tests:
   # El comportamiento de qualify_version_vigente() NO se puede ejercitar con
   # la data de producción: al 2026-12-12 ninguna fila de tb_fact_pesaje_leche
