@@ -544,27 +544,31 @@ Pedido del usuario: pasar al DW su hoja ANALISIS_COSTOS_ORDEÑO. Las variables
 `ranchos--app` (tile Variables de Indicadores, tabla append-only
 `tb_fact_variables_indicadores`) y TODO el cálculo vive acá:
 
-- `fct_costo_variable_diario` (L3, finca × día × variable): la versión que
-  regía cada día y su costo diario = precio × uso_mensual ÷
-  `dias_por_mes_costos`, ÷ presentación solo si `unidad_uso = 'unidad'`.
-- `fct_indicador_costo_diario` (L3, finca × día): costo por categoría y
-  total, vacas en ordeño (último conteo ≤ día), última entrega diaria,
-  precio neto ponderado de las liquidaciones de los últimos
-  `dias_ventana_precio_leche` días, litros mínimos de la finca y por vaca
-  (dividido entre las vacas EN ORDEÑO, corrección del usuario del 31-dic),
-  meta con `litros_margen_ganancia_por_vaca` e ingreso diario. Es el
-  histórico diario que pidió: se reconstruye completo en cada corrida.
-- `rpt_metrica_costo_operativo_diario` (L4): lo mismo con finca, calendario
-  y redondeo, para tablero/reporte/MCP.
+- `fct_costo_variable_diario` (L3, finca × día × variable): base técnica,
+  no un indicador. La versión que regía cada día y su costo diario =
+  precio × uso_mensual ÷ `dias_por_mes_costos`, ÷ presentación solo si
+  `unidad_uso = 'unidad'`.
+- `fct_indicador_costo_periodo` (L3, finca × corte). **Los indicadores NO
+  son diarios (decisión del usuario, 1-ene-2027):** corte 'Semanal' cada
+  lunes (cómo va el mes, del día 1 al domingo anterior) y 'Mensual' (mes
+  anterior completo). Costo diario promedio y acumulado, vacas en ordeño
+  promedio y al corte, leche por día = litros entregados ÷ días (la
+  recolectora pasa cada 2 días, una entrega son dos días de leche), precio
+  neto ponderado de las liquidaciones del período (si no hay, los últimos
+  `dias_ventana_precio_leche` días), litros mínimos de la finca y por vaca
+  (promedio y al corte), meta, ingreso cobrado y margen del período. Se
+  reconstruye completa en cada corrida.
+- `rpt_metrica_costo_operativo` (L4): lo mismo con finca, mes y redondeo.
 - Sources nuevos: `tb_fact_entrega_leche` (OJO: su `id_finca` es el id real
   de Firestore, no el slug — se une por `finca_asociada`),
   `tb_fact_vacas_ordeno` y `tb_fact_variables_indicadores`.
-- Validado contra producción el 2026-12-31 con la misma lógica en una
-  consulta de solo lectura (variables de la hoja como CTE): $281.53/día,
-  40 vacas, 1095 L, $0.6713 neto → 419.40 L y 10.49 L por vaca (con el
-  $0.68 de la hoja, 10.35). El 1-dic con 50 vacas da 8.28, el número
-  viejo de la hoja. `dbt build` no se corrió acá (instalar dbt necesita
-  permiso); CI corre `dbt parse`.
+- Validado contra producción el 2026-12-31/1-ene con la misma lógica en una
+  consulta de solo lectura (los 27 rubros como CTE, Pastillas y CMT en 1 al
+  mes como confirmó el usuario): diciembre $279.76/día, $8,672.65 en el
+  mes, 47.4 vacas en promedio, $0.6713 neto → 416.8 L mínimos por día,
+  8.79 L por vaca (10.42 con las 40 de hoy). El corte del lunes 28-dic da
+  571 L por día entregados. `dbt build` no se corrió acá (instalar dbt
+  necesita permiso); CI corre `dbt parse`.
 - **Orden de despliegue:** primero la app (crear la tabla, deploy, carga
   inicial), después la copia nocturna a esta réplica, y recién ahí merge de
   este PR — los sources y la reconciliación esperan las dos tablas nuevas.

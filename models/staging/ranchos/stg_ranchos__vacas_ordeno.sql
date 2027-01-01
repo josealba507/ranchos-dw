@@ -5,7 +5,7 @@
 -- Vacas en Ordeño de la app, pestaña de Entrega de Leche). No es un
 -- registro diario: se carga cuando cambia el lote, así que para saber
 -- cuántas vacas había un día cualquiera se toma el último conteo con
--- fecha_conteo <= ese día (ver fct_indicador_costo_diario).
+-- fecha_conteo <= ese día (ver fct_indicador_costo_periodo).
 --
 -- Referencia la finca por id_finca (el slug), mismo patrón que Venta de
 -- Leche — esta fact vive en la colección `finanzas` de la app.

@@ -131,7 +131,7 @@ vars:
   # --- Indicadores de costo del ordeño (models/marts/costos/) ---
   # Vienen de la hoja ANALISIS_COSTOS_ORDEÑO del usuario. Son decisiones de
   # negocio, igual que los umbrales reproductivos: se cambian aquí sin tocar
-  # SQL y, como fct_indicador_costo_diario se reconstruye en cada corrida,
+  # SQL y, como fct_indicador_costo_periodo se reconstruye en cada corrida,
   # el histórico completo se recalcula con el valor nuevo.
 
   # Días por mes para pasar el uso mensual a costo diario (la hoja usa 30).

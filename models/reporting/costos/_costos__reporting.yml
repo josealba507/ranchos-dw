@@ -1,11 +1,12 @@
 version: 2
 
 models:
-  - name: rpt_metrica_costo_operativo_diario
+  - name: rpt_metrica_costo_operativo
     description: >
-      L4 — costo diario del ordeño y litros mínimos (de la finca y por vaca)
-      por finca y día, con nombre de finca y calendario, redondeado para
-      lectura. Fuente: fct_indicador_costo_diario.
+      L4 — indicadores de costo del ordeño por finca y corte: 'Semanal' cada
+      lunes (cómo va el mes en curso) y 'Mensual' (cómo fue el mes anterior).
+      Con nombre de finca y mes, redondeado para lectura. Fuente:
+      fct_indicador_costo_periodo.
     config:
       meta:
         owner: josealba507@gmail.com
@@ -13,14 +14,17 @@ models:
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: ['nombre_finca', 'fecha']
+            combination_of_columns: ['nombre_finca', 'tipo_corte', 'fecha_corte']
     columns:
-      - name: fecha
+      - name: tipo_corte
+        tests:
+          - not_null
+      - name: fecha_corte
         tests:
           - not_null
       - name: nombre_finca
         tests:
           - not_null
-      - name: costo_diario_total
+      - name: costo_diario_promedio
         tests:
           - not_null
