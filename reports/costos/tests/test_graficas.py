@@ -39,14 +39,29 @@ MUESTRAS = [
 ]
 
 
+CATEGORIAS = [
+    {"tipo": "Ingreso", "categoria": "Venta de Leche", "monto": Decimal("13752.75")},
+    {"tipo": "Ingreso", "categoria": "Venta de Hato", "monto": Decimal("4822.15")},
+    {"tipo": "Egreso", "categoria": "Alimento", "monto": Decimal("5088.40")},
+    {"tipo": "Egreso", "categoria": "Administracion", "monto": Decimal("3046.60")},
+]
+
+
 def test_graficas_png_en_orden():
-    hechas = graficas.construir(dias(), FILA, MUESTRAS)
-    assert [g.cid for g in hechas] == ["litros", "por_vaca", "microbiologia"]
+    hechas = graficas.construir(dias(), FILA, MUESTRAS, CATEGORIAS)
+    assert [g.cid for g in hechas] == ["litros", "por_vaca", "microbiologia", "ingresos", "egresos"]
     assert all(g.png.startswith(PNG) and len(g.png) > 5000 for g in hechas)
 
 
 def test_sin_muestras_no_hay_grafica_de_microbiologia():
     assert [g.cid for g in graficas.construir(dias(), FILA, [])] == ["litros", "por_vaca"]
+
+
+def test_pastel_junta_lo_pequeno_en_otras():
+    partes = [(f"C{i}", 10 - i) for i in range(9)] + [("Cero", 0)]
+    agrupadas = graficas.agrupar_partes(partes)
+    assert len(agrupadas) == 6 and agrupadas[0] == ("C0", 10.0)
+    assert agrupadas[-1] == ("Otras", float(sum(10 - i for i in range(5, 9))))
 
 
 def test_sin_dias_ni_muestras_no_hay_graficas():
@@ -58,7 +73,7 @@ def test_sin_minimo_igual_dibuja():
 
 
 def test_correo_con_imagenes_incrustadas():
-    hechas = graficas.construir(dias(), FILA, MUESTRAS)
+    hechas = graficas.construir(dias(), FILA, MUESTRAS, CATEGORIAS)
     html = render_html.cuerpo(
         finca="Finca A", titulo="Cierre de diciembre 2026",
         fila={"periodo_inicio": date(2026, 12, 1), "periodo_fin": date(2026, 12, 31),
@@ -72,14 +87,17 @@ def test_correo_con_imagenes_incrustadas():
     assert "Costo por día" not in html
     # Mismas cifras que el tablero de la app: 475 + 18,574.90 - 13,508.70.
     assert "$5,541.20" in html and "$18,574.90" in html and "$13,508.70" in html
-    assert html.index("cid:litros") < html.index("Finanzas del mes") < html.index("cid:microbiologia")
+    assert "Dinero del período" not in html
+    # Leche, Calidad de leche, Dinero (finanzas y pasteles), en ese orden.
+    assert html.index("cid:litros") < html.index("Calidad de leche") < html.index("cid:microbiologia") \
+        < html.index("Finanzas del mes") < html.index("cid:ingresos") < html.index("cid:egresos")
 
     mensaje = envio.construir(
         remitente="a@ejemplo.com", para=["b@ejemplo.com"], asunto="Prueba",
         html=html, imagenes={g.cid: g.png for g in hechas},
     )
     ids = [p["Content-ID"] for p in mensaje.walk() if p.get_content_type() == "image/png"]
-    assert ids == ["<litros>", "<por_vaca>", "<microbiologia>"]
+    assert ids == ["<litros>", "<por_vaca>", "<microbiologia>", "<ingresos>", "<egresos>"]
 
 
 def test_balance_negativo_como_en_la_app():

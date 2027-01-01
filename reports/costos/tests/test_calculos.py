@@ -110,7 +110,7 @@ def test_html_del_cierre_y_avisos():
     html = render_html.cuerpo(finca="Finca <A>", titulo="Cierre de diciembre 2026", fila=MENSUAL,
                               semanales=SEMANALES, nota="Confirmado a mano desde la app.", actualizado=actualizado)
     assert "Finca &lt;A&gt;" in html
-    assert "416.1 L por día" in html and "$8,659.43" in html and "$4,565.20" in html
+    assert "416.1 L por día" in html and "154.9 L por día sobre el mínimo" in html and "Dinero del período" not in html
     assert "La leche cubrió los costos" in html and "Faltan entregas" not in html
     incompleto = corte("Mensual", date(2027, 1, 1), date(2026, 12, 31), completas=False)
     aviso = render_html.aviso_incompleto(finca="Finca A", mes=DIC, fila=incompleto)

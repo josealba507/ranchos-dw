@@ -205,11 +205,13 @@ def cuerpo(
     correo. finanzas: saldo_inicio, ingresos y egresos del módulo de Finanzas
     para el mes del reporte (ver finanzas_del_mes).
 
-    Orden: la banda con el veredicto y las barras de leche contra el mínimo;
-    luego Leche (gráficas y el criterio por vaca), Dinero (finanzas del mes y
-    lo cobrado contra los costos), Calidad (microbiología) y los cortes de
-    los lunes. Sin el desglose del costo por día ni la gráfica de dinero
-    acumulado (el usuario los quitó el 1-ene-2027)."""
+    Orden (pedido del usuario del 1-ene-2027): la banda con el veredicto y
+    las barras de leche contra el mínimo; luego Leche (gráficas y el criterio
+    por vaca), Calidad de leche (microbiología), Dinero (finanzas del mes y
+    los pasteles de ingresos por fuente y egresos por categoría) y los cortes
+    de los lunes. Sin el desglose del costo por día, la gráfica de dinero
+    acumulado ni "Dinero del período" (cobrado contra costos), que el
+    usuario quitó porque enredaba."""
     por_cid = {g[0]: g for g in (graficas or [])}
     graf = lambda cid: _grafica(*por_cid[cid]) if cid in por_cid else ""  # noqa: E731
 
@@ -243,19 +245,12 @@ def cuerpo(
         ]),
     )
 
-    margen = fila.get("margen_periodo")
     dinero_seccion = _seccion(
         "Dinero",
-        (finanzas_del_mes(finanzas) if finanzas else "")
-        + f'<p style="margin:18px 0 0;font-family:{SANS};font-size:14px;font-weight:700;color:{TINTA}">Dinero del período</p>'
-        + _tabla([
-            _fila("Cobrado en liquidaciones", dinero(fila.get("ingreso_neto_periodo"))),
-            _fila("Costos del período", dinero(fila.get("costo_acumulado"))),
-            _fila("Margen", dinero(margen), VERDE if (margen or 0) >= 0 else ROJO),
-        ]),
-    )
+        (finanzas_del_mes(finanzas) if finanzas else "") + graf("ingresos") + graf("egresos"),
+    ) if (finanzas or "ingresos" in por_cid or "egresos" in por_cid) else ""
 
-    calidad = _seccion("Calidad", graf("microbiologia")) if "microbiologia" in por_cid else ""
+    calidad = _seccion("Calidad de leche", graf("microbiologia")) if "microbiologia" in por_cid else ""
 
     filas_semana = [
         f'<tr><td style="padding:8px 0;border-bottom:1px solid {PASTO};color:{GRIS}">{fecha(s["fecha_corte"])}</td>'
@@ -278,7 +273,7 @@ def cuerpo(
     )
 
     pie = escape(nota + " " if nota else "") + f"Datos de RanchOS-DW actualizados el {fecha(actualizado.astimezone(PANAMA).date())}."
-    contenido = faltan + leche + dinero_seccion + calidad + semanas
+    contenido = faltan + leche + calidad + dinero_seccion + semanas
     return _envoltura(finca, titulo, contenido, pie, banda=_banda(finca, titulo, fila))
 
 

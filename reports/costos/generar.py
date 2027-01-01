@@ -86,6 +86,27 @@ def leer_finanzas(cliente: bigquery.Client, finca: str, desde: date, hasta: date
     return dict(fila.items())
 
 
+def leer_categorias(cliente: bigquery.Client, finca: str, desde: date, hasta: date) -> list[dict]:
+    """Ingresos y egresos del período por categoría (la jerarquía mayor del
+    catálogo de Finanzas), para los pasteles."""
+    consulta = f"""
+        select
+            if(tipo_transaccion = 'Entrada', 'Ingreso', 'Egreso') as tipo,
+            categoria,
+            sum(monto_total) as monto
+        from `{MOVIMIENTOS}`
+        where nombre_finca = @finca and fecha_transaccion between @desde and @hasta
+        group by 1, 2
+    """
+    parametros = [
+        bigquery.ScalarQueryParameter("finca", "STRING", finca),
+        bigquery.ScalarQueryParameter("desde", "DATE", desde),
+        bigquery.ScalarQueryParameter("hasta", "DATE", hasta),
+    ]
+    filas = cliente.query(consulta, job_config=bigquery.QueryJobConfig(query_parameters=parametros)).result()
+    return [dict(f.items()) for f in filas]
+
+
 def leer_muestras(cliente: bigquery.Client, finca: str, desde: date, hasta: date) -> list[dict]:
     """Muestras de microbiología del período (UFC/mL)."""
     consulta = f"""
@@ -202,7 +223,8 @@ def main() -> None:
     desde, hasta = decision.fila["periodo_inicio"], decision.fila["periodo_fin"]
     dias = leer_dias(cliente, opciones.finca, desde, hasta)
     muestras = leer_muestras(cliente, opciones.finca, desde, hasta)
-    hechas = graficas.construir(dias, decision.fila, muestras)
+    categorias = leer_categorias(cliente, opciones.finca, desde, hasta)
+    hechas = graficas.construir(dias, decision.fila, muestras, categorias)
     html = render_html.cuerpo(
         finca=opciones.finca,
         titulo=decision.titulo,
