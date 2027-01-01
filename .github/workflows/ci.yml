@@ -52,3 +52,20 @@ jobs:
 
       - name: dbt parse (validates the project compiles — no BigQuery connection made)
         run: dbt parse --target ci
+
+  planificador:
+    # Pruebas de la lógica pura de la carga selectiva (orquestacion/):
+    # no necesitan BigQuery ni dbt.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: pytest orquestacion/tests
+        run: python -m pytest -q orquestacion/tests

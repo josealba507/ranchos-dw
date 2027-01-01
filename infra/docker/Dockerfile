@@ -24,6 +24,8 @@ COPY snapshots ./snapshots
 COPY tests ./tests
 COPY seeds ./seeds
 COPY analyses ./analyses
+# Planificador de la carga selectiva (ver docs/fase_carga_selectiva.md).
+COPY orquestacion ./orquestacion
 
 # dbt_profiles.yml de este directorio (infra/docker/), NO el de
 # ~/.dbt/profiles.yml del desarrollador — sin secretos (method: oauth, sin
@@ -42,4 +44,11 @@ RUN dbt deps
 # resuelve solo contra el service account adjunto al Job (sin gcloud login
 # ni key file), mismo mecanismo que ya usa el desarrollador en local vía
 # `gcloud auth application-default login`.
-CMD ["dbt", "build", "--target", "prod"]
+#
+# El Job ya no lanza `dbt build` completo directo: orquestacion/correr.py
+# compara las tablas crudas con el catálogo metadata_ranchos.ctl_catalogo_raw
+# y corre dbt solo sobre lo que cambió (completo los domingos, cuando cambia
+# el código, o con FORZAR_COMPLETO=true). Devuelve el código de salida de
+# dbt, así la alarma del Job no cambia. Si el planificador falla, corre el
+# build completo de siempre.
+CMD ["python", "-m", "orquestacion.correr"]
