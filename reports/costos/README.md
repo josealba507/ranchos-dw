@@ -16,7 +16,12 @@ Lleva gráficas del período, como imágenes incrustadas en el correo
 
 También trae las **finanzas del mes** como en el tablero de RanchOS (de
 `rpt_finanzas_movimientos`): saldo de inicio (todo lo anterior al mes),
-ingresos, egresos (salidas + inversiones) y balance a la fecha.
+ingresos, egresos (salidas + inversiones) y balance a la fecha, con dos
+pasteles debajo: ingresos por fuente y egresos por categoría (la jerarquía
+mayor del catálogo; más de 6 partes se juntan en "Otras").
+
+Orden del correo: veredicto con la leche contra el mínimo, Leche, Calidad de
+leche, Dinero y Cortes de los lunes.
 
 Los días sin entrega registrada salen como hueco sombreado, no en cero.
 

@@ -17,6 +17,9 @@ las gráficas cuadren con las cifras del correo):
   - microbiologia: cada muestra de microbiología del período (UFC/mL) con
     el promedio (pedido del usuario del 1-ene-2027, que también quitó la
     gráfica de dinero acumulado).
+  - ingresos y egresos: pasteles del mes por categoría del catálogo de
+    Finanzas (la jerarquía mayor; las clases no se muestran), pedido del
+    usuario del 1-ene-2027.
 
 Los días sin entrega registrada quedan como hueco y sombreados, no en cero.
 """
@@ -34,7 +37,9 @@ import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as mticker  # noqa: E402
 
-LECHE, MINIMO, SOMBRA, TINTA, GRIS = "#e8772e", "#1f4e79", "#eceae4", "#101828", "#667085"
+# Misma paleta que el correo (render_html.py): dorado de la leche para lo
+# producido, verde del potrero para el mínimo.
+LECHE, MINIMO, SOMBRA, TINTA, GRIS, REJILLA = "#c98b12", "#1f4d3a", "#dde6e0", "#14231c", "#5b6b63", "#e4ece6"
 MESES_CORTOS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 
 
@@ -55,10 +60,10 @@ def _figura():
     fig.patch.set_facecolor("white")
     for lado in ("top", "right"):
         ax.spines[lado].set_visible(False)
-    ax.spines["left"].set_color("#d0d5dd")
-    ax.spines["bottom"].set_color("#d0d5dd")
-    ax.tick_params(colors=GRIS, labelsize=8)
-    ax.grid(axis="y", color="#eaecf0", linewidth=0.8)
+    ax.spines["left"].set_visible(False)
+    ax.spines["bottom"].set_color(REJILLA)
+    ax.tick_params(colors=GRIS, labelsize=8, length=0)
+    ax.grid(axis="y", color=REJILLA, linewidth=0.9)
     ax.set_axisbelow(True)
     return fig, ax
 
@@ -149,10 +154,10 @@ def grafica_microbiologia(muestras: list[dict]) -> Grafica | None:
     promedio = sum(ufc) / len(ufc)
     fig, ax = _figura()
     etiquetas = [f"{d.day} {MESES_CORTOS[d.month - 1]}" for d in fechas]
-    barras = ax.bar(etiquetas, ufc, color=MINIMO, width=0.55, label="Muestra (UFC/mL)")
+    barras = ax.bar(etiquetas, ufc, color=MINIMO, width=0.5, label="Muestra (UFC/mL)")
     for b, v in zip(barras, ufc):
         ax.text(b.get_x() + b.get_width() / 2, v, f"{v:,.0f}", ha="center", va="bottom", fontsize=7.5, color=TINTA)
-    ax.axhline(promedio, color=LECHE, linewidth=2, linestyle="--", label=f"Promedio del mes ({promedio:,.0f})")
+    ax.axhline(promedio, color=GRIS, linewidth=1.6, linestyle="--", label=f"Promedio del mes ({promedio:,.0f})")
     ax.set_ylim(0, max(ufc + [promedio]) * 1.25)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_ylabel("UFC/mL", color=GRIS, fontsize=8)
@@ -160,9 +165,64 @@ def grafica_microbiologia(muestras: list[dict]) -> Grafica | None:
     return Grafica("microbiologia", "Microbiología del mes", "Resultado de cada muestra de microbiología del mes, en UFC/mL, con el promedio.", _png(fig))
 
 
-def construir(dias_filas: list[dict], fila: dict, muestras: list[dict] | None = None) -> list[Grafica]:
+# Tonos para los pasteles, del más oscuro al más claro: la parte más grande
+# toma el verde del potrero y las siguientes se aclaran, con el dorado de la
+# leche en medio para que dos partes vecinas no se confundan.
+TONOS = ["#1f4d3a", "#c98b12", "#4f8a6b", "#e0b457", "#8db8a0", "#b9a27a", "#cfded4"]
+MAX_PARTES = 6
+
+
+def agrupar_partes(partes: list[tuple[str, float]], maximo: int = MAX_PARTES) -> list[tuple[str, float]]:
+    """De mayor a menor; lo que pase de `maximo` partes se junta en "Otras"
+    para que el pastel se lea en el teléfono. Sin montos en cero."""
+    partes = sorted(((n or "Sin categoría", float(m)) for n, m in partes if m and float(m) > 0), key=lambda p: -p[1])
+    if len(partes) <= maximo:
+        return partes
+    return partes[: maximo - 1] + [("Otras", sum(m for _, m in partes[maximo - 1:]))]
+
+
+def grafica_pastel(cid: str, titulo: str, descripcion: str, partes: list[tuple[str, float]]) -> Grafica | None:
+    """Pastel (dona) de un total por categoría, con el monto y el porcentaje
+    de cada parte en la leyenda. Sin montos, ninguno."""
+    partes = agrupar_partes(partes)
+    if not partes:
+        return None
+    total = sum(m for _, m in partes)
+    fig = plt.figure(figsize=(6.6, 2.9), dpi=160)
+    fig.patch.set_facecolor("white")
+    ax = fig.add_axes([0.0, 0.04, 0.42, 0.92])  # la dona a la izquierda, la leyenda a su lado
+    colores = TONOS[: len(partes)]
+    ax.pie(
+        [m for _, m in partes], colors=colores, startangle=90, counterclock=False,
+        wedgeprops={"width": 0.38, "edgecolor": "white", "linewidth": 2},
+    )
+    ax.text(0, 0.08, f"${total:,.2f}", ha="center", va="center", fontsize=11, fontweight="bold", color=TINTA)
+    ax.text(0, -0.2, "total", ha="center", va="center", fontsize=8, color=GRIS)
+    ax.set_aspect("equal")
+    from matplotlib.patches import Patch
+
+    etiquetas = [f"{n}  ${m:,.2f}  ({m / total:.0%})" for n, m in partes]
+    ax.legend(
+        [Patch(color=c) for c in colores], etiquetas, loc="center left", bbox_to_anchor=(1.0, 0.5),
+        fontsize=8.5, frameon=False, labelcolor=TINTA,
+    )
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor="white")  # sin tight_layout: los ejes ya tienen su lugar
+    plt.close(fig)
+    return Grafica(cid, titulo, descripcion, buf.getvalue())
+
+
+def construir(
+    dias_filas: list[dict],
+    fila: dict,
+    muestras: list[dict] | None = None,
+    categorias: list[dict] | None = None,
+) -> list[Grafica]:
     """Las gráficas del período de `fila`: leche y litros por vaca si hay
-    días, y microbiología si hubo muestras."""
+    días, microbiología si hubo muestras, y los pasteles de ingresos por
+    fuente y egresos por categoría (la jerarquía mayor del catálogo de
+    Finanzas) si hubo movimientos. `categorias`: filas con tipo ('Ingreso'
+    o 'Egreso'), categoria y monto."""
     hechas: list[Grafica] = []
     if dias_filas:
         dias_filas = sorted(dias_filas, key=lambda f: f["fecha"])
@@ -171,4 +231,12 @@ def construir(dias_filas: list[dict], fila: dict, muestras: list[dict] | None = 
     micro = grafica_microbiologia(muestras or [])
     if micro:
         hechas.append(micro)
+    categorias = categorias or []
+    for tipo, cid, titulo, descripcion in (
+        ("Ingreso", "ingresos", "De dónde vinieron los ingresos", "Ingresos del mes por fuente, con monto y porcentaje."),
+        ("Egreso", "egresos", "En qué se fueron los egresos", "Egresos del mes (salidas e inversiones) por categoría, con monto y porcentaje."),
+    ):
+        pastel = grafica_pastel(cid, titulo, descripcion, [(c.get("categoria"), c.get("monto")) for c in categorias if c.get("tipo") == tipo])
+        if pastel:
+            hechas.append(pastel)
     return hechas
