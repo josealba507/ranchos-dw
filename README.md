@@ -8,12 +8,13 @@ deliberately as a case study. The operational app (Firestore/Firebase,
 the actual ERP the ranch staff use day to day) lives in a separate
 private repository; its source is not exposed here.
 
-- 5-layer architecture, 5 business domains, 58 dbt models and 3 SCD2 snapshots
-- 410 automated data-quality tests (346 blocking, 64 warning-only), covering all 6 DAMA-DMBOK quality dimensions
-- 26 source tables replicated once a day from the operational database
+- 5-layer architecture, 5 business domains, 59 dbt models and 3 SCD2 snapshots
+- 417 automated data-quality tests (353 blocking, 64 warning-only) covering all 6 DAMA-DMBOK quality dimensions, plus 7 dbt unit tests
+- 26 source tables replicated once a day (10 pm, Panama time) from the operational database
 - Full pipeline orchestration on GCP: BigQuery Data Transfer + Cloud Workflows + Cloud Run Jobs, with email alerting on failure
 - A metrics layer in L4 with explicit grain, consumed by both BI and agents
-- An MCP server exposing business-scoped query tools over L4 — the agent picks *what* to ask, never *how*: there is no tool that accepts SQL
+- An MCP server exposing 6 business-scoped query tools over L4: the agent picks *what* to ask, never *how*, because no tool accepts SQL
+- A weekly finance report by email (a Cloud Run Job in Python, every Tuesday at 6 am), built on the L4 reporting view
 
 ## Architecture
 
@@ -69,7 +70,7 @@ This repo is also a working example of disciplined AI-assisted development — s
 
 dbt-core + dbt-bigquery, BigQuery Data Transfer Service, Cloud
 Workflows, Cloud Run Jobs, Cloud Build, Cloud Monitoring, Elementary
-(anomaly detection), sqlfluff.
+(anomaly detection), sqlfluff, Python (MCP server and the weekly report).
 
 ## More
 

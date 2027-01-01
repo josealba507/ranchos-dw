@@ -450,6 +450,9 @@ los propios son 52 (20 staging + 1 intermediate + 21 marts + 10
 reporting) + 3 snapshots. Los data tests bajaron de 373 a **359** con el
 fix de Elementary. Al tocar esos números en el README, usar los reales
 verificados con `dbt ls --output path`, no el total crudo de `dbt ls`.
+**Al 2026-12-29** (main en el PR #39): 59 modelos propios (20 staging + 1
+intermediate + 21 marts + 17 reporting), 3 snapshots, 417 data tests
+(353 `error`, 64 `warn`) y 7 unit tests.
 
 ## Incidente de producción: `dw-dbt-build` fallando en cada corrida (2026-08-23/24, PRs #23-#25)
 
