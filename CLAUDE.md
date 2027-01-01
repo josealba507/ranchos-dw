@@ -562,13 +562,13 @@ Pedido del usuario: pasar al DW su hoja ANALISIS_COSTOS_ORDEÑO. Las variables
 - Sources nuevos: `tb_fact_entrega_leche` (OJO: su `id_finca` es el id real
   de Firestore, no el slug — se une por `finca_asociada`),
   `tb_fact_vacas_ordeno` y `tb_fact_variables_indicadores`.
-- Validado contra producción el 2026-12-31/1-ene con la misma lógica en una
-  consulta de solo lectura (los 27 rubros como CTE, Pastillas y CMT en 1 al
-  mes como confirmó el usuario): diciembre $279.76/día, $8,672.65 en el
-  mes, 47.4 vacas en promedio, $0.6713 neto → 416.8 L mínimos por día,
-  8.79 L por vaca (10.42 con las 40 de hoy). El corte del lunes 28-dic da
-  571 L por día entregados. `dbt build` no se corrió acá (instalar dbt
-  necesita permiso); CI corre `dbt parse`.
+- Validado contra producción el 1-ene-2027 con la misma lógica en una
+  consulta de solo lectura (los 27 rubros como CTE; Pastillas de Cloro 1 al
+  mes y CMT cada 2 meses, como confirmó el usuario): diciembre $279.34/día,
+  $8,659.43 en el mes, 47.4 vacas en promedio, $0.6713 neto → 416.1 L
+  mínimos por día, 8.78 L por vaca (10.40 con las 40 de hoy). El corte del
+  lunes 28-dic da 571 L por día entregados. `dbt build` no se corrió acá
+  (instalar dbt necesita permiso); CI corre `dbt parse`.
 - **Orden de despliegue:** primero la app (crear la tabla, deploy, carga
   inicial), después la copia nocturna a esta réplica, y recién ahí merge de
   este PR — los sources y la reconciliación esperan las dos tablas nuevas.
