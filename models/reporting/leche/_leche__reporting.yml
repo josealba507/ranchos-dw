@@ -131,3 +131,50 @@ models:
       - name: nombre_finca
         tests:
           - not_null
+
+  - name: rpt_cuadre_entrega_liquidacion
+    description: >
+      Cuadre semanal (martes a lunes) de los litros entregados a la
+      recolectora, registrados día por día en la app, contra los litros
+      que liquidó el comprador. Sirve para encontrar días que faltan por
+      registrar, liquidaciones que no llegaron y diferencias entre lo
+      entregado y lo pagado. Las semanas con estado distinto de 'Cuadra'
+      son las que hay que revisar.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: leche
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['nombre_finca', 'semana_inicio']
+    columns:
+      - name: nombre_finca
+        tests:
+          - not_null
+
+      - name: semana_inicio
+        description: Martes en que empieza la semana de liquidación.
+        tests:
+          - not_null
+
+      - name: semana_fin
+        description: Lunes en que termina la semana de liquidación.
+
+      - name: litros_diarios
+        description: Suma de los litros registrados día por día en la semana.
+
+      - name: litros_liquidados
+        description: Litros que el comprador liquidó por esa semana.
+
+      - name: diferencia_litros
+        description: Litros liquidados menos litros diarios.
+        tests:
+          - not_null
+
+      - name: estado_cuadre
+        description: >
+          Cuadra, Diferencia, Pendiente de liquidación, Sin liquidación o
+          Sin entregas diarias.
+        tests:
+          - not_null
