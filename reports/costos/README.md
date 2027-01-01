@@ -5,6 +5,18 @@ mes, leche producida por día, litros mínimos para cubrir los costos (de la
 finca y por vaca), precio neto del litro, lo cobrado y el margen, más los
 cortes de los lunes del mes.
 
+Lleva tres gráficas del período, como imágenes incrustadas en el correo
+(`graficas.py`, con la serie diaria de `rpt_costo_diario`):
+
+- **Leche por día y mínimo:** litros entregados cada día (cada entrega
+  repartida entre los 2 días que cubre) contra los litros mínimos de la finca.
+- **Litros por vaca y mínimo por vaca:** el mínimo por vaca cambia el día que
+  cambian las vacas en ordeño.
+- **Dinero acumulado:** valor de la leche entregada (litros × precio del
+  período), costos y lo cobrado en liquidaciones.
+
+Los días sin entrega registrada salen como hueco sombreado, no en cero.
+
 ## Cuándo sale
 
 - **Día 5, 7:00 a. m. (Panamá), modo `automatico`:** el cierre del mes

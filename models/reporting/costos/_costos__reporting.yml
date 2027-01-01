@@ -49,3 +49,26 @@ models:
       - name: mes
         tests:
           - not_null
+
+  - name: rpt_costo_diario
+    description: >
+      L4 — serie diaria de costos y leche por finca, para las gráficas del
+      reporte de costos del ordeño: litros del día (NULL si ninguna entrega
+      registrada lo cubre), litros por vaca, costo del día y lo cobrado.
+      Fuente: fct_costo_finca_diario.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['nombre_finca', 'fecha']
+    columns:
+      - name: fecha
+        tests:
+          - not_null
+      - name: nombre_finca
+        tests:
+          - not_null
+

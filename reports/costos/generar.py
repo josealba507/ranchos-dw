@@ -6,7 +6,8 @@ Modos (ver calculos.py): `automatico` (el día 5, el mes anterior, con el
 candado de entregas), `cierre` (confirmado a mano desde la app) y `demanda`
 (en el momento, cualquier mes). Sin --mes se toma el mes anterior a hoy.
 
-Lee rpt_metrica_costo_operativo y rpt_cierres_mes_confirmados. Para enviar se
+Lee rpt_metrica_costo_operativo, rpt_cierres_mes_confirmados y, para las
+gráficas, rpt_costo_diario. Para enviar se
 leen REPORTE_REMITENTE, REPORTE_DESTINATARIOS (separados por comas; el primero
 recibe también los avisos) y REPORTE_CLAVE.
 """
@@ -21,12 +22,14 @@ from pathlib import Path
 from google.cloud import bigquery
 
 import envio
+import graficas
 import render_html
 from calculos import MODOS, PANAMA, datos_al_dia, decidir, mes_anterior, nombre_mes, parse_mes
 
 PROYECTO = "alba-analytics-ganaderia"
 VISTA = f"{PROYECTO}.rpt_ranchos.rpt_metrica_costo_operativo"
 CIERRES = f"{PROYECTO}.rpt_ranchos.rpt_cierres_mes_confirmados"
+DIAS = f"{PROYECTO}.rpt_ranchos.rpt_costo_diario"
 
 
 def leer_cortes(cliente: bigquery.Client, finca: str, mes: date) -> list[dict]:
@@ -37,6 +40,22 @@ def leer_cortes(cliente: bigquery.Client, finca: str, mes: date) -> list[dict]:
     parametros = [
         bigquery.ScalarQueryParameter("finca", "STRING", finca),
         bigquery.ScalarQueryParameter("mes", "DATE", mes),
+    ]
+    filas = cliente.query(consulta, job_config=bigquery.QueryJobConfig(query_parameters=parametros)).result()
+    return [dict(f.items()) for f in filas]
+
+
+def leer_dias(cliente: bigquery.Client, finca: str, desde: date, hasta: date) -> list[dict]:
+    """La serie diaria del período del reporte, para las gráficas."""
+    consulta = f"""
+        select * from `{DIAS}`
+        where nombre_finca = @finca and fecha between @desde and @hasta
+        order by fecha
+    """
+    parametros = [
+        bigquery.ScalarQueryParameter("finca", "STRING", finca),
+        bigquery.ScalarQueryParameter("desde", "DATE", desde),
+        bigquery.ScalarQueryParameter("hasta", "DATE", hasta),
     ]
     filas = cliente.query(consulta, job_config=bigquery.QueryJobConfig(query_parameters=parametros)).result()
     return [dict(f.items()) for f in filas]
@@ -57,9 +76,9 @@ def ultima_actualizacion(cliente: bigquery.Client) -> datetime:
     return cliente.get_table(f"{PROYECTO}.marts_ranchos.fct_indicador_costo_periodo").modified
 
 
-def mandar(*, para: list[str], asunto: str, html: str) -> None:
+def mandar(*, para: list[str], asunto: str, html: str, imagenes: dict[str, bytes] | None = None) -> None:
     remitente = os.environ["REPORTE_REMITENTE"]
-    mensaje = envio.construir(remitente=remitente, para=para, asunto=asunto, html=html)
+    mensaje = envio.construir(remitente=remitente, para=para, asunto=asunto, html=html, imagenes=imagenes)
     envio.enviar(mensaje, remitente=remitente, clave=os.environ["REPORTE_CLAVE"])
     print(f"Enviado a {len(para)} destinatario(s).")
 
@@ -138,6 +157,8 @@ def main() -> None:
     nota = decision.motivo
     if opciones.solicitante:
         nota = f"{nota} Pedido por {opciones.solicitante}.".strip()
+    dias = leer_dias(cliente, opciones.finca, decision.fila["periodo_inicio"], decision.fila["periodo_fin"])
+    hechas = graficas.construir(dias, decision.fila)
     html = render_html.cuerpo(
         finca=opciones.finca,
         titulo=decision.titulo,
@@ -145,10 +166,18 @@ def main() -> None:
         semanales=semanales,
         nota=nota,
         actualizado=actualizado,
+        graficas=[(g.cid, g.titulo, g.descripcion) for g in hechas],
     )
     (salida / "correo.html").write_text(html, encoding="utf-8")
+    for g in hechas:
+        (salida / f"{g.cid}.png").write_bytes(g.png)
     if opciones.enviar:
-        mandar(para=para, asunto=f"{prefijo}{decision.titulo} · {opciones.finca}", html=html)
+        mandar(
+            para=para,
+            asunto=f"{prefijo}{decision.titulo} · {opciones.finca}",
+            html=html,
+            imagenes={g.cid: g.png for g in hechas},
+        )
         return
     print(f"Generado en {salida}")
 

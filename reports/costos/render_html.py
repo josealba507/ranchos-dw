@@ -18,6 +18,13 @@ def dinero(v) -> str:
     return f"${Decimal(str(v)):,.2f}"
 
 
+def precio(v) -> str:
+    """Precio del litro: con 4 decimales, porque $0.67 y $0.6713 cambian el mínimo."""
+    if v is None:
+        return "—"
+    return f"${Decimal(str(v)):,.4f}"
+
+
 def numero(v, decimales: int = 1) -> str:
     if v is None:
         return "—"
@@ -55,7 +62,26 @@ def _tarjeta(contenido: str) -> str:
     return f'<div style="background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:14px 16px;margin-bottom:12px">{contenido}</div>'
 
 
-def cuerpo(*, finca: str, titulo: str, fila: dict, semanales: list[dict], nota: str, actualizado: datetime) -> str:
+def _grafica(cid: str, titulo: str, descripcion: str) -> str:
+    return _tarjeta(
+        f'<p style="margin:0 0 6px;font-weight:700;color:#101828">{escape(titulo)}</p>'
+        f'<img src="cid:{escape(cid)}" alt="{escape(descripcion)}" width="528" '
+        'style="display:block;width:100%;max-width:528px;height:auto;border:0">'
+    )
+
+
+def cuerpo(
+    *,
+    finca: str,
+    titulo: str,
+    fila: dict,
+    semanales: list[dict],
+    nota: str,
+    actualizado: datetime,
+    graficas: list[tuple[str, str, str]] | None = None,
+) -> str:
+    """graficas: (cid, título, descripción) de las imágenes incrustadas en el
+    correo, en el orden en que se muestran."""
     cubre = fila.get("cubre_costos")
     estado = (
         f'<p style="margin:0 0 8px;font-size:15px;font-weight:700;color:{VERDE if cubre else ROJO}">'
@@ -74,7 +100,7 @@ def cuerpo(*, finca: str, titulo: str, fila: dict, semanales: list[dict], nota: 
             _fila("Mínimo por vaca (vacas al corte)", f"{numero(fila.get('litros_minimos_por_vaca_al_corte'), 2)} L"),
             _fila("Meta por vaca", f"{numero(fila.get('litros_meta_por_vaca'), 2)} L"),
             _fila("Vacas en ordeño", f"{numero(fila.get('vacas_ordeno_promedio'))} en promedio, {fila.get('vacas_ordeno_al_corte') or '—'} al corte"),
-            _fila("Precio neto del litro", f"{dinero(fila.get('precio_promedio_litro'))} ({escape(fila.get('origen_precio') or '—')})"),
+            _fila("Precio neto del litro", f"{precio(fila.get('precio_promedio_litro'))} ({escape(fila.get('origen_precio') or '—')})"),
         ])
     )
     costos = _tarjeta(
@@ -122,7 +148,15 @@ def cuerpo(*, finca: str, titulo: str, fila: dict, semanales: list[dict], nota: 
             f'desde el {fecha(fila.get("primer_dia_sin_entrega"))}. La leche por día puede estar por debajo de la real.</p>'
         )
     pie = escape(nota + " " if nota else "") + f"Datos de RanchOS-DW actualizados el {fecha(actualizado.astimezone(PANAMA).date())}."
-    return _envoltura(finca, titulo, faltan + resumen + costos + dinero_periodo + semanas, pie)
+    por_cid = {g[0]: g for g in (graficas or [])}
+    graf = lambda cid: _grafica(*por_cid[cid]) if cid in por_cid else ""  # noqa: E731
+    # Primero lo que cuenta el mes de un vistazo (gráficas de leche), luego
+    # las cifras, y el dinero con su gráfica al lado de sus números.
+    contenido = (
+        faltan + resumen + graf("litros") + graf("por_vaca")
+        + costos + dinero_periodo + graf("dinero") + semanas
+    )
+    return _envoltura(finca, titulo, contenido, pie)
 
 
 def aviso_incompleto(*, finca: str, mes: date, fila: dict) -> str:
