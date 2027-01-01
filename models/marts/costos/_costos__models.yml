@@ -1,0 +1,163 @@
+version: 2
+
+models:
+  - name: fct_costo_variable_diario
+    description: >
+      Grano — una variable de costo del ordeño, por finca y por día, con la
+      versión que regía ese día y su costo diario (precio × uso mensual ÷ 30,
+      ÷ presentación si el uso se cuenta en unidades). Las variables
+      desactivadas no salen desde el día en que se desactivaron.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['id_finca', 'fecha', 'id_variable']
+    columns:
+      - name: id_costo_variable_diario
+        tests:
+          - unique
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_finca')
+                field: id_finca
+
+      - name: fecha
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: fecha
+
+      - name: id_registro_version
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ranchos__variables_indicadores')
+                field: id_registro
+
+      - name: grupo_costo
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Operativo', 'Variable']
+
+      - name: costo_diario
+        tests:
+          - not_null
+
+  - name: fct_indicador_costo_diario
+    description: >
+      Grano — una finca por día. Resultados de la hoja de costos del ordeño:
+      costo diario por categoría y total, vacas en ordeño, última entrega y
+      precio promedio del litro a la fecha, y los litros mínimos de la finca
+      y por vaca (criterio para sacar vacas del ordeño), la meta con margen y
+      el ingreso diario necesario. Se reconstruye completa en cada corrida.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: costos
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['id_finca', 'fecha']
+    columns:
+      - name: id_indicador_costo_diario
+        tests:
+          - unique
+          - not_null
+
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_finca')
+                field: id_finca
+
+      - name: fecha
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: fecha
+
+      - name: costo_diario_total
+        tests:
+          - not_null
+
+unit_tests:
+  - name: test_fct_costo_variable_diario_formula_y_version_del_dia
+    description: >
+      Las dos unidades de uso de la hoja (Filtros en unidades sueltas: 12.84
+      el paquete de 60, 60 filtros al mes -> 0.428/día; alimento en sacos:
+      19.80 el saco, 180 sacos al mes -> 118.80/día) y el versionado: el
+      alimento sube a 21 el día 2, así que el día 2 ya se calcula con 21; una
+      corrección registrada después a igual vigente_desde gana; y una versión
+      'Inactivo' saca a la variable desde su día.
+    model: fct_costo_variable_diario
+    overrides:
+      vars:
+        fecha_corte_indicadores: '2026-12-02'
+    given:
+      - input: ref('stg_ranchos__variables_indicadores')
+        rows:
+          - {id_registro: 'f1', id_variable: 'fil', nombre: 'Filtros', categoria: 'Insumos', precio: 12.84, presentacion: 60, unidad_uso: 'unidad', uso_mensual: 60, vigente_desde: '2026-12-01', estado: 'Activo', id_finca: 'finca_a', timestamp_registro: '2026-12-01 10:00:00'}
+          - {id_registro: 'v1', id_variable: 'v15', nombre: 'Alimento Vaca v15', categoria: 'Vacas', precio: 19.8, presentacion: 100, unidad_uso: 'presentacion', uso_mensual: 180, vigente_desde: '2026-12-01', estado: 'Activo', id_finca: 'finca_a', timestamp_registro: '2026-12-01 10:00:00'}
+          - {id_registro: 'v2', id_variable: 'v15', nombre: 'Alimento Vaca v15', categoria: 'Vacas', precio: 20.4, presentacion: 100, unidad_uso: 'presentacion', uso_mensual: 180, vigente_desde: '2026-12-02', estado: 'Activo', id_finca: 'finca_a', timestamp_registro: '2026-12-02 09:00:00'}
+          - {id_registro: 'v3', id_variable: 'v15', nombre: 'Alimento Vaca v15', categoria: 'Vacas', precio: 21, presentacion: 100, unidad_uso: 'presentacion', uso_mensual: 180, vigente_desde: '2026-12-02', estado: 'Activo', id_finca: 'finca_a', timestamp_registro: '2026-12-02 11:00:00'}
+          - {id_registro: 'a1', id_variable: 'agu', nombre: 'Agujas', categoria: 'Insumos', precio: 4.95, presentacion: 50, unidad_uso: 'unidad', uso_mensual: 50, vigente_desde: '2026-12-01', estado: 'Activo', id_finca: 'finca_a', timestamp_registro: '2026-12-01 10:00:00'}
+          - {id_registro: 'a2', id_variable: 'agu', nombre: 'Agujas', categoria: 'Insumos', precio: 4.95, presentacion: 50, unidad_uso: 'unidad', uso_mensual: 50, vigente_desde: '2026-12-02', estado: 'Inactivo', id_finca: 'finca_a', timestamp_registro: '2026-12-02 08:00:00'}
+    expect:
+      rows:
+        - {fecha: '2026-12-01', id_variable: 'fil', id_registro_version: 'f1', grupo_costo: 'Operativo', costo_diario: 0.428}
+        - {fecha: '2026-12-01', id_variable: 'v15', id_registro_version: 'v1', grupo_costo: 'Variable', costo_diario: 118.8}
+        - {fecha: '2026-12-01', id_variable: 'agu', id_registro_version: 'a1', grupo_costo: 'Operativo', costo_diario: 0.165}
+        - {fecha: '2026-12-02', id_variable: 'fil', id_registro_version: 'f1', grupo_costo: 'Operativo', costo_diario: 0.428}
+        - {fecha: '2026-12-02', id_variable: 'v15', id_registro_version: 'v3', grupo_costo: 'Variable', costo_diario: 126}
+
+  - name: test_fct_indicador_costo_diario_minimos_de_la_hoja
+    description: >
+      Los indicadores de la hoja con números redondos: $272 de costo diario,
+      40 vacas (el último conteo, no el de 50 que era anterior), precio neto
+      ponderado de $0.68 en la ventana de 30 días (una liquidación de hace
+      más de 30 días no cuenta) y 450 L en la última entrega. Debe dar 400 L
+      mínimos, 10 L por vaca, meta 12 L por vaca y 480 L para la finca.
+    model: fct_indicador_costo_diario
+    given:
+      - input: ref('fct_costo_variable_diario')
+        rows:
+          - {id_finca: 'finca_a', fecha: '2026-12-31', categoria: 'Insumos', grupo_costo: 'Operativo', costo_diario: 26}
+          - {id_finca: 'finca_a', fecha: '2026-12-31', categoria: 'Mano de Obra', grupo_costo: 'Operativo', costo_diario: 48}
+          - {id_finca: 'finca_a', fecha: '2026-12-31', categoria: 'Administración', grupo_costo: 'Operativo', costo_diario: 10}
+          - {id_finca: 'finca_a', fecha: '2026-12-31', categoria: 'Terneros', grupo_costo: 'Variable', costo_diario: 38}
+          - {id_finca: 'finca_a', fecha: '2026-12-31', categoria: 'Vacas', grupo_costo: 'Variable', costo_diario: 150}
+      - input: ref('stg_ranchos__vacas_ordeno')
+        rows:
+          - {id_finca: 'finca_a', fecha_conteo: '2026-11-29', vacas_ordeno: 50, timestamp_registro: '2026-11-29 10:00:00'}
+          - {id_finca: 'finca_a', fecha_conteo: '2026-12-24', vacas_ordeno: 40, timestamp_registro: '2026-12-24 10:00:00'}
+      - input: ref('stg_ranchos__entrega_leche')
+        rows:
+          - {finca_asociada: 'Finca A', fecha_entrega: '2026-12-25', litros: 430, timestamp_registro: '2026-12-25 10:00:00'}
+          - {finca_asociada: 'Finca A', fecha_entrega: '2026-12-27', litros: 450, timestamp_registro: '2026-12-27 10:00:00'}
+      - input: ref('dim_finca')
+        rows:
+          - {id_finca: 'finca_a', nombre_finca: 'Finca A'}
+      - input: ref('stg_ranchos__venta_leche')
+        rows:
+          - {id_registro: 'l1', id_finca: 'finca_a', fecha_pago: '2026-12-30', litros_entrega: 1000, valor_entrega_neta: 700}
+          - {id_registro: 'l2', id_finca: 'finca_a', fecha_pago: '2026-12-09', litros_entrega: 1000, valor_entrega_neta: 660}
+          - {id_registro: 'l3', id_finca: 'finca_a', fecha_pago: '2026-11-20', litros_entrega: 1000, valor_entrega_neta: 100}
+    expect:
+      rows:
+        - {fecha: '2026-12-31', costo_diario_operativo: 84, costo_diario_variable: 188, costo_diario_total: 272, vacas_ordeno: 40, litros_ultima_entrega: 450, precio_promedio_litro: 0.68, liquidaciones_en_ventana: 2, costo_diario_por_vaca: 6.8, litros_minimos_finca: 400, litros_minimos_por_vaca: 10, litros_meta_por_vaca: 12, litros_meta_finca: 480, ingreso_diario_necesario: 272, cubre_costos: true}

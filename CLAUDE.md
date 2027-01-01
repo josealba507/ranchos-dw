@@ -538,6 +538,37 @@ Estado al crearlo: 30 objetos en el dataset, 26 declarados — los 4
 faltantes son `VS_*`, vistas legacy pre-dbt que el script ignora por
 defecto. Las 26 tablas reales están 100% cubiertas.
 
+## Indicadores de costo del ordeño (dominio `costos`, 2027-01-01, PR pendiente)
+Pedido del usuario: pasar al DW su hoja ANALISIS_COSTOS_ORDEÑO. Las variables
+(precio, presentación, uso mensual, desde cuándo rige) se capturan en
+`ranchos--app` (tile Variables de Indicadores, tabla append-only
+`tb_fact_variables_indicadores`) y TODO el cálculo vive acá:
+
+- `fct_costo_variable_diario` (L3, finca × día × variable): la versión que
+  regía cada día y su costo diario = precio × uso_mensual ÷
+  `dias_por_mes_costos`, ÷ presentación solo si `unidad_uso = 'unidad'`.
+- `fct_indicador_costo_diario` (L3, finca × día): costo por categoría y
+  total, vacas en ordeño (último conteo ≤ día), última entrega diaria,
+  precio neto ponderado de las liquidaciones de los últimos
+  `dias_ventana_precio_leche` días, litros mínimos de la finca y por vaca
+  (dividido entre las vacas EN ORDEÑO, corrección del usuario del 31-dic),
+  meta con `litros_margen_ganancia_por_vaca` e ingreso diario. Es el
+  histórico diario que pidió: se reconstruye completo en cada corrida.
+- `rpt_metrica_costo_operativo_diario` (L4): lo mismo con finca, calendario
+  y redondeo, para tablero/reporte/MCP.
+- Sources nuevos: `tb_fact_entrega_leche` (OJO: su `id_finca` es el id real
+  de Firestore, no el slug — se une por `finca_asociada`),
+  `tb_fact_vacas_ordeno` y `tb_fact_variables_indicadores`.
+- Validado contra producción el 2026-12-31 con la misma lógica en una
+  consulta de solo lectura (variables de la hoja como CTE): $281.53/día,
+  40 vacas, 1095 L, $0.6713 neto → 419.40 L y 10.49 L por vaca (con el
+  $0.68 de la hoja, 10.35). El 1-dic con 50 vacas da 8.28, el número
+  viejo de la hoja. `dbt build` no se corrió acá (instalar dbt necesita
+  permiso); CI corre `dbt parse`.
+- **Orden de despliegue:** primero la app (crear la tabla, deploy, carga
+  inicial), después la copia nocturna a esta réplica, y recién ahí merge de
+  este PR — los sources y la reconciliación esperan las dos tablas nuevas.
+
 ## Prioridades actuales
 
 Reorganizado el 2026-08-19 en Completado/Pendiente — la lista numerada
