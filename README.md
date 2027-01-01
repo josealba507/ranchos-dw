@@ -8,16 +8,18 @@ deliberately as a case study. The operational app (Firestore/Firebase,
 the actual ERP the ranch staff use day to day) lives in a separate
 private repository; its source is not exposed here.
 
-- 5-layer architecture, 5 business domains, 52 dbt models and 3 SCD2 snapshots
-- 359 automated data-quality tests, covering all 6 DAMA-DMBOK quality dimensions
-- 26 source tables replicated 3x/day from the operational database
+- 5-layer architecture, 5 business domains, 58 dbt models and 3 SCD2 snapshots
+- 410 automated data-quality tests (346 blocking, 64 warning-only), covering all 6 DAMA-DMBOK quality dimensions
+- 26 source tables replicated once a day from the operational database
 - Full pipeline orchestration on GCP: BigQuery Data Transfer + Cloud Workflows + Cloud Run Jobs, with email alerting on failure
+- A metrics layer in L4 with explicit grain, consumed by both BI and agents
+- An MCP server exposing business-scoped query tools over L4 — the agent picks *what* to ask, never *how*: there is no tool that accepts SQL
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    L0[("L0 · raw\ndataset: ranchos\nEL replica, 3x/day")] --> L1
+    L0[("L0 · raw\ndataset: ranchos\nEL replica, daily")] --> L1
     L1["L1 · staging\ndataset: stg_ranchos\nviews, 1:1 with source"] --> L2S
     L1 --> L2I
     L2S["L2 · snapshots\ndataset: int_ranchos\nSCD2 history"] --> L3
@@ -61,9 +63,7 @@ This repo is also a working example of disciplined AI-assisted development — s
 
 ## Roadmap
 
-- A metrics layer in L4 with explicit grain, consumed by both BI and agents.
 - A BI dashboard on Looker Studio reading only from L4, declared as a dbt exposure.
-- An MCP server exposing business-scoped query tools over L4, restricted by IAM to the reporting dataset.
 
 ## Stack
 

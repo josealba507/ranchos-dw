@@ -33,14 +33,16 @@ En `claude_desktop_config.json` (Windows:
 {
   "mcpServers": {
     "ranchos-dw": {
-      "command": "C:\\ALBA_ANALYTICS\\GANADERIA\\dw_ranchos_app\\mcp\\.venv\\Scripts\\python.exe",
-      "args": ["C:\\ALBA_ANALYTICS\\GANADERIA\\dw_ranchos_app\\mcp\\server.py"]
+      "command": "<ruta-al-repo>/mcp/.venv/Scripts/python.exe",
+      "args": ["<ruta-al-repo>/mcp/server.py"]
     }
   }
 }
 ```
 
-Reiniciar Claude Desktop después de editarlo.
+`<ruta-al-repo>` es la ruta absoluta donde clonaste el repo (en
+Linux/macOS el intérprete está en `mcp/.venv/bin/python`). Reiniciar
+Claude Desktop después de editarlo.
 
 ## Preguntas de ejemplo
 
