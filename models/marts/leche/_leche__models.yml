@@ -95,3 +95,52 @@ models:
               arguments:
                 to: ref('dim_finca')
                 field: id_finca
+
+  - name: fct_cuadre_entrega_liquidacion
+    description: >
+      Grano — una finca por semana de liquidación (martes a lunes). Cuadra
+      los litros registrados día por día en el módulo Entrega de Leche
+      contra los litros que liquidó el comprador esa semana. Reglas de
+      asignación de semana y de estado_cuadre en el SQL del modelo.
+    config:
+      meta:
+        owner: josealba507@gmail.com
+        domain: leche
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['id_finca', 'semana_inicio']
+    columns:
+      - name: id_finca
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_finca')
+                field: id_finca
+
+      - name: semana_inicio
+        description: Martes en que empieza la semana de liquidación.
+        tests:
+          - not_null
+
+      - name: diferencia_litros
+        description: >
+          Litros liquidados menos litros registrados día por día. Positivo:
+          el comprador liquidó más de lo registrado.
+        tests:
+          - not_null
+
+      - name: semana_ajustada
+        description: >
+          True cuando una liquidación se movió a la semana siguiente porque
+          otra ya ocupaba su semana (pagos en días seguidos).
+        tests:
+          - not_null
+
+      - name: estado_cuadre
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Cuadra', 'Diferencia', 'Pendiente de liquidación', 'Sin liquidación', 'Sin entregas diarias']

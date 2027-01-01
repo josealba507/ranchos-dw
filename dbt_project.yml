@@ -150,3 +150,19 @@ vars:
   # Es el candado del cierre mensual: el reporte del mes no sale solo si
   # algún día del mes no está cubierto por una entrega registrada.
   dias_cubiertos_por_entrega: 2
+
+  # --- Cuadre de entregas diarias contra liquidaciones (models/marts/leche/) ---
+  # El comprador liquida semanas de martes a lunes ("SEMANA DEL 22-dic al
+  # 28-dic" en la liquidación de Nevada pagada el 30-dic-2026). Se usa dentro
+  # de week(...) de BigQuery, así que va en inglés y en mayúsculas.
+  dia_inicio_semana_liquidacion: 'TUESDAY'
+
+  # Diferencia en litros entre lo registrado día por día y lo liquidado que
+  # todavía cuenta como cuadrado. En 0 porque ambos son litros enteros y hoy
+  # 101 de 105 semanas cuadran exacto: cualquier diferencia merece mirarse.
+  tolerancia_litros_cuadre: 0
+
+  # Días que se espera el pago después de que termina la semana antes de
+  # marcarla 'Sin liquidación'. El comprador suele pagar entre el lunes y el
+  # viernes siguientes.
+  dias_espera_liquidacion: 7
