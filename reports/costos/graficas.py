@@ -34,7 +34,9 @@ import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as mticker  # noqa: E402
 
-LECHE, MINIMO, SOMBRA, TINTA, GRIS = "#e8772e", "#1f4e79", "#eceae4", "#101828", "#667085"
+# Misma paleta que el correo (render_html.py): dorado de la leche para lo
+# producido, verde del potrero para el mínimo.
+LECHE, MINIMO, SOMBRA, TINTA, GRIS, REJILLA = "#c98b12", "#1f4d3a", "#dde6e0", "#14231c", "#5b6b63", "#e4ece6"
 MESES_CORTOS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 
 
@@ -55,10 +57,10 @@ def _figura():
     fig.patch.set_facecolor("white")
     for lado in ("top", "right"):
         ax.spines[lado].set_visible(False)
-    ax.spines["left"].set_color("#d0d5dd")
-    ax.spines["bottom"].set_color("#d0d5dd")
-    ax.tick_params(colors=GRIS, labelsize=8)
-    ax.grid(axis="y", color="#eaecf0", linewidth=0.8)
+    ax.spines["left"].set_visible(False)
+    ax.spines["bottom"].set_color(REJILLA)
+    ax.tick_params(colors=GRIS, labelsize=8, length=0)
+    ax.grid(axis="y", color=REJILLA, linewidth=0.9)
     ax.set_axisbelow(True)
     return fig, ax
 
@@ -149,10 +151,10 @@ def grafica_microbiologia(muestras: list[dict]) -> Grafica | None:
     promedio = sum(ufc) / len(ufc)
     fig, ax = _figura()
     etiquetas = [f"{d.day} {MESES_CORTOS[d.month - 1]}" for d in fechas]
-    barras = ax.bar(etiquetas, ufc, color=MINIMO, width=0.55, label="Muestra (UFC/mL)")
+    barras = ax.bar(etiquetas, ufc, color=MINIMO, width=0.5, label="Muestra (UFC/mL)")
     for b, v in zip(barras, ufc):
         ax.text(b.get_x() + b.get_width() / 2, v, f"{v:,.0f}", ha="center", va="bottom", fontsize=7.5, color=TINTA)
-    ax.axhline(promedio, color=LECHE, linewidth=2, linestyle="--", label=f"Promedio del mes ({promedio:,.0f})")
+    ax.axhline(promedio, color=GRIS, linewidth=1.6, linestyle="--", label=f"Promedio del mes ({promedio:,.0f})")
     ax.set_ylim(0, max(ufc + [promedio]) * 1.25)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_ylabel("UFC/mL", color=GRIS, fontsize=8)
