@@ -1,0 +1,25 @@
+{
+  "displayName": "DW: aviso del catalogo de tablas crudas (tabla nueva, columna cambiada o tabla excluida)",
+  "documentation": {
+    "content": "El planificador de la carga selectiva (orquestacion/correr.py, dentro del Cloud Run Job dw-dbt-build) encontro algo en la replica `ranchos` que pide una decision: una tabla nueva sin declarar como source, columnas nuevas, o una tabla con columnas borradas o con otro tipo que quedo fuera del build junto con lo que depende de ella.\n\nVer el detalle en los logs del Job (jsonPayload.componente=\"catalogo_raw\", severity=WARNING) y el historial en `metadata_ranchos.ctl_catalogo_raw`. Para una tabla nueva: `python scripts/detectar_tablas_nuevas.py`. Ver docs/fase_carga_selectiva.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Aviso del catalogo en el Job dw-dbt-build",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"dw-dbt-build\" AND jsonPayload.componente=\"catalogo_raw\" AND severity>=WARNING"
+      }
+    }
+  ],
+  "notificationChannels": [
+    "projects/alba-analytics-ganaderia/notificationChannels/11523500869606574724"
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "86400s"
+    },
+    "autoClose": "86400s"
+  }
+}

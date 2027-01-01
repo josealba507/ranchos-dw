@@ -492,6 +492,12 @@ así que se estabiliza solo.
   Ejecutar `gcloud run jobs execute dw-dbt-build` se saltea la sync EL
   previa y dispara un falso positivo del test de reconciliación (raw
   queda atrás de la fuente operacional real). Ya pasó una vez.
+- **El Job ya no corre `dbt build` completo cada noche (2026-12-31).**
+  `orquestacion/correr.py` compara las tablas crudas con
+  `metadata_ranchos.ctl_catalogo_raw` y corre solo lo que cambió;
+  completo los domingos, tras un cambio de código o con
+  `FORZAR_COMPLETO=true`. Ver
+  [`docs/fase_carga_selectiva.md`](docs/fase_carga_selectiva.md).
 - **El trigger de Cloud Build es REGIONAL** (`us-central1`).
   `gcloud builds list` sin `--region` devuelve cero y da la falsa
   impresión de que no existe. El `cloudbuild.yaml` incluye un paso
