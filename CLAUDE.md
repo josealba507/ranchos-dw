@@ -453,6 +453,9 @@ verificados con `dbt ls --output path`, no el total crudo de `dbt ls`.
 **Al 2026-12-29** (main en el PR #39): 59 modelos propios (20 staging + 1
 intermediate + 21 marts + 17 reporting), 3 snapshots, 417 data tests
 (353 `error`, 64 `warn`) y 7 unit tests.
+**Al 2027-01-01** (main en el PR #43, con `dbt ls`): 67 modelos propios
+(24 staging + 1 intermediate + 23 marts + 19 reporting), 3 snapshots, 492
+data tests (423 `error`, 69 `warn`), 10 unit tests y 30 tablas fuente.
 
 ## Incidente de producción: `dw-dbt-build` fallando en cada corrida (2026-08-23/24, PRs #23-#25)
 
